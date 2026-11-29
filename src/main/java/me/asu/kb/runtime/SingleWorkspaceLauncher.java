@@ -6,11 +6,13 @@ import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import me.asu.kb.adapter.codesearch.RipgrepCodeSearchAdapter;
 import me.asu.kb.adapter.gitevidence.GitEvidenceSettings;
 import me.asu.kb.adapter.symbol.CtagsSymbolExtractor;
@@ -27,34 +29,63 @@ public final class SingleWorkspaceLauncher {
   private SingleWorkspaceLauncher() {}
 
   public static Configuration load(String[] arguments) throws IOException {
+    return load(
+        arguments,
+        Path.of(System.getProperty("user.home")),
+        System.getenv());
+  }
+
+  static Configuration load(
+      String[] arguments, Path homeDirectory, Map<String, String> processEnvironment)
+      throws IOException {
     String[] args = arguments == null ? new String[0] : arguments.clone();
-    Map<String, String> fileEnvironment = loadEnvironmentFile();
-    Map<String, String> systemEnvironment = System.getenv();
+    Path home = Objects.requireNonNull(homeDirectory, "homeDirectory").toAbsolutePath().normalize();
+    Map<String, String> fileEnvironment = loadEnvironmentFile(home);
+    Map<String, String> systemEnvironment =
+        processEnvironment == null ? Map.of() : Map.copyOf(processEnvironment);
     Map<String, String> environment = new LinkedHashMap<>(fileEnvironment);
     environment.putAll(systemEnvironment);
-    Path configFile = configFile(args, environment);
-    Map<String, Object> toml =
-        configFile == null ? new LinkedHashMap<>() : readToml(configFile, environment);
-    normalizeTomlAliases(toml);
-    // Apply each source separately so system variables win even when aliases map to one key.
-    overlayEnvironment(toml, fileEnvironment);
-    overlayEnvironment(toml, systemEnvironment);
+    Path configFile = configFile(args, environment, home);
+    Map<String, String> sources = new LinkedHashMap<>();
+    Map<String, Object> parsedToml = new LinkedHashMap<>();
+    if (configFile != null) parsedToml = readToml(configFile, environment, sources);
+    normalizeTomlAliases(parsedToml, sources);
+
+    Map<String, Object> toml = new LinkedHashMap<>(SingleWorkspaceConfigurationSchema.defaults());
+    Map<String, String> resolvedSources = new LinkedHashMap<>();
+    SingleWorkspaceConfigurationSchema.defaults()
+        .keySet()
+        .forEach(key -> resolvedSources.put(key, "application default"));
+    toml.putAll(parsedToml);
+    resolvedSources.putAll(sources);
+    overlayEnvironment(toml, resolvedSources, fileEnvironment, "env file");
+    overlayEnvironment(toml, resolvedSources, systemEnvironment, "process environment");
     if (hasCanonicalCliRoot(args)) {
       toml.remove(SingleWorkspaceServiceConfig.TOML_WORKSPACE_ROOT);
+      resolvedSources.put(
+          SingleWorkspaceServiceConfig.TOML_WORKSPACE_ROOT, "command line --workspace-root");
     }
-    SingleWorkspaceServiceConfig service = SingleWorkspaceServiceConfig.parse(args, toml);
+    SingleWorkspaceServiceConfig service;
+    try {
+      service = SingleWorkspaceServiceConfig.parse(args, toml);
+    } catch (IllegalArgumentException invalid) {
+      String rootSource = resolvedSources.get(SingleWorkspaceServiceConfig.TOML_WORKSPACE_ROOT);
+      if (rootSource == null) throw invalid;
+      throw new IllegalArgumentException(
+          invalid.getMessage() + " (source: " + rootSource + ")", invalid);
+    }
     Map<String, String> values = stringValues(toml);
-    overlayCli(values, args);
-    LlmProviderSettings llm = llmConfiguration(values);
-    SingleWorkspaceKnowledgeService.ToolProfiles tools = toolProfiles(values);
+    overlayCli(values, resolvedSources, args);
+    LlmProviderSettings llm = llmConfiguration(values, resolvedSources);
+    SingleWorkspaceKnowledgeService.ToolProfiles tools = toolProfiles(values, resolvedSources);
     return new Configuration(
         service,
         llm,
         tools,
-        httpPort(values),
-        virtualProjectSyncInterval(values),
-        virtualProjectSyncConcurrency(values),
-        PersonalKnowledgeSettings.parse(values));
+        httpPort(values, resolvedSources),
+        virtualProjectSyncInterval(values, resolvedSources),
+        virtualProjectSyncConcurrency(values, resolvedSources),
+        PersonalKnowledgeSettings.parse(values, resolvedSources));
   }
 
   public static SingleWorkspaceKnowledgeService open(Configuration configuration) throws Exception {
@@ -80,7 +111,7 @@ public final class SingleWorkspaceLauncher {
     }
   }
 
-  private static Path configFile(String[] args, Map<String, String> environment) {
+  private static Path configFile(String[] args, Map<String, String> environment, Path home) {
     Path selected = null;
     for (int index = 0; index < args.length; index++) {
       String argument = args[index];
@@ -102,8 +133,7 @@ public final class SingleWorkspaceLauncher {
       }
     }
     if (selected == null) {
-      Path automatic =
-          Path.of(System.getProperty("user.home"), ".config", "knowledge", "config.toml");
+      Path automatic = home.resolve(Path.of(".config", "knowledge", "config.toml"));
       if (Files.isRegularFile(automatic)) selected = automatic;
     }
     if (selected != null && !Files.isRegularFile(selected)) {
@@ -112,9 +142,8 @@ public final class SingleWorkspaceLauncher {
     return selected;
   }
 
-  private static Map<String, String> loadEnvironmentFile() throws IOException {
-    Path environmentFile =
-        Path.of(System.getProperty("user.home"), ".config", "knowledge", "env");
+  private static Map<String, String> loadEnvironmentFile(Path home) throws IOException {
+    Path environmentFile = home.resolve(Path.of(".config", "knowledge", "env"));
     return Files.isRegularFile(environmentFile)
         ? readEnvironmentFile(environmentFile)
         : new LinkedHashMap<>();
@@ -136,7 +165,15 @@ public final class SingleWorkspaceLauncher {
       if (!name.matches("[A-Za-z_][A-Za-z0-9_]*")) {
         throw new IllegalArgumentException("invalid environment variable name at line " + lineNumber + " in " + file);
       }
-      String value = environmentValue(line.substring(separator + 1).trim());
+      String value;
+      try {
+        value = environmentValue(line.substring(separator + 1).trim());
+      } catch (IllegalArgumentException invalid) {
+        throw new IllegalArgumentException(
+            "invalid value for environment variable '" + name + "' at line " + lineNumber
+                + " in " + file + ": " + invalid.getMessage(),
+            invalid);
+      }
       values.put(name, value);
     }
     return values;
@@ -157,27 +194,38 @@ public final class SingleWorkspaceLauncher {
   }
 
   private static void overlayEnvironment(
-      Map<String, Object> values, Map<String, String> environment) {
+      Map<String, Object> values,
+      Map<String, String> sources,
+      Map<String, String> environment,
+      String sourceName) {
+    Set<String> resolvedSettings = new HashSet<>();
     environment.forEach(
         (name, value) -> {
-          String key = null;
-          if (name.startsWith("KB_") && !"KB_CONFIG".equals(name)) {
-            key = name.substring("KB_".length()).toLowerCase(Locale.ROOT);
-          } else if ("OPENAI_API_KEY".equals(name)) {
-            key = "openai_api_key";
-          } else if ("GEMINI_API_KEY".equals(name)) {
-            key = "gemini_api_key";
-          } else if ("GROQ_API_KEY".equals(name)) {
-            key = "groq_api_key";
+          if ("KB_CONFIG".equals(name)) return;
+          String key = SingleWorkspaceConfigurationSchema.environmentSetting(name);
+          if (key == null) {
+            if (name.startsWith("KB_")) {
+              throw new IllegalArgumentException(
+                  "unknown configuration environment variable '" + name + "' in " + sourceName);
+            }
+            return;
           }
-          if (key != null && !key.isBlank()) values.put(canonicalConfigKey(key), value);
+          if (!resolvedSettings.add(key)) {
+            throw new IllegalArgumentException(
+                "multiple environment variables in " + sourceName
+                    + " map to configuration setting '" + key + "'");
+          }
+          values.put(key, value);
+          sources.put(key, sourceName + " variable " + name);
         });
   }
 
-  private static void normalizeTomlAliases(Map<String, Object> values) {
+  private static void normalizeTomlAliases(
+      Map<String, Object> values, Map<String, String> sources) {
     if (values.containsKey("llm")) {
       // Preserve the historical alias precedence when both provider keys are in TOML.
       values.put("llm_provider", values.remove("llm"));
+      sources.put("llm_provider", sources.remove("llm"));
     }
   }
 
@@ -197,7 +245,7 @@ public final class SingleWorkspaceLauncher {
   }
 
   private static Map<String, Object> readToml(
-      Path file, Map<String, String> environment) throws IOException {
+      Path file, Map<String, String> environment, Map<String, String> sources) throws IOException {
     Map<String, Object> values = new LinkedHashMap<>();
     Path base = file.getParent();
     int lineNumber = 0;
@@ -211,10 +259,24 @@ public final class SingleWorkspaceLauncher {
       int separator = line.indexOf('=');
       if (separator <= 0) throw new IllegalArgumentException("invalid TOML assignment at line " + lineNumber);
       String key = line.substring(0, separator).trim();
-      String value = expandEnvironment(unquote(line.substring(separator + 1).trim()), environment);
-      if (values.putIfAbsent(key, value) != null) {
-        throw new IllegalArgumentException("duplicate TOML key: " + key);
+      if (!SingleWorkspaceConfigurationSchema.supports(key)) {
+        throw new IllegalArgumentException(
+            "unknown configuration key '" + key + "' in TOML file " + file + " at line " + lineNumber);
       }
+      String value;
+      try {
+        value = expandEnvironment(unquote(line.substring(separator + 1).trim()), environment);
+      } catch (IllegalArgumentException invalid) {
+        throw new IllegalArgumentException(
+            "invalid value for '" + canonicalConfigKey(key) + "' in TOML file " + file
+                + " at line " + lineNumber + ": " + invalid.getMessage(),
+            invalid);
+      }
+      if (values.putIfAbsent(key, value) != null) {
+        throw new IllegalArgumentException(
+            "duplicate TOML key '" + key + "' in " + file + " at line " + lineNumber);
+      }
+      sources.put(key, "TOML file " + file + " line " + lineNumber);
     }
     Object root = values.get(SingleWorkspaceServiceConfig.TOML_WORKSPACE_ROOT);
     if (root instanceof String text && !text.isBlank() && base != null) {
@@ -268,7 +330,8 @@ public final class SingleWorkspaceLauncher {
     return result;
   }
 
-  private static void overlayCli(Map<String, String> values, String[] args) {
+  private static void overlayCli(
+      Map<String, String> values, Map<String, String> sources, String[] args) {
     for (int index = 0; index < args.length; index++) {
       String argument = args[index];
       if (argument == null || !argument.startsWith("--")) continue;
@@ -287,31 +350,36 @@ public final class SingleWorkspaceLauncher {
         value = args[++index];
       }
       values.put(key, value);
+      sources.put(key, "command line --" + key.replace('_', '-'));
     }
   }
 
-  private static LlmProviderSettings llmConfiguration(Map<String, String> values) {
-    String provider = configured(values, "llm_provider", "ollama");
+  private static LlmProviderSettings llmConfiguration(
+      Map<String, String> values, Map<String, String> sources) {
+    String provider = configured(values, "llm_provider");
+    if (!Set.of("ollama", "openai", "deepseek", "echo")
+        .contains(provider.toLowerCase(Locale.ROOT))) {
+      throw invalidSetting(
+          "llm_provider", sources, "supported values are ollama, openai, deepseek, and echo");
+    }
     return new RuntimeLlmSettings(
         provider,
-        configured(values, "model", "qwen3:4b"),
-        configured(values, "ollama_url", "http://localhost:11434/api/generate"),
-        configured(values, "openai_url", "https://api.openai.com/v1/chat/completions"),
+        configured(values, "model"),
+        configured(values, "ollama_url"),
+        configured(values, "openai_url"),
         values.get("openai_api_key"),
-        configured(values, "openai_model", "gpt-4o-mini"),
-        configured(values, "gemini_url", "https://generativelanguage.googleapis.com/v1beta"),
-        values.get("gemini_api_key"),
-        configured(values, "gemini_model", "gemini-2.0-flash"),
-        configured(values, "groq_url", "https://api.groq.com/openai/v1/chat/completions"),
-        values.get("groq_api_key"),
-        configured(values, "groq_model", "llama-3.1-8b-instant"),
+        configured(values, "openai_model"),
+        configured(values, "deepseek_url"),
+        values.get("deepseek_api_key"),
+        configured(values, "deepseek_model"),
         List.of());
   }
 
-  private static SingleWorkspaceKnowledgeService.ToolProfiles toolProfiles(Map<String, String> values) {
-    String ripgrep = absoluteExecutable(values.get("ripgrep_executable"), "ripgrep_executable");
-    String ctags = absoluteExecutable(values.get("ctags_executable"), "ctags_executable");
-    String git = absoluteExecutable(values.get("git_executable"), "git_executable");
+  private static SingleWorkspaceKnowledgeService.ToolProfiles toolProfiles(
+      Map<String, String> values, Map<String, String> sources) {
+    String ripgrep = absoluteExecutable(values.get("ripgrep_executable"), "ripgrep_executable", sources);
+    String ctags = absoluteExecutable(values.get("ctags_executable"), "ctags_executable", sources);
+    String git = absoluteExecutable(values.get("git_executable"), "git_executable", sources);
     RipgrepCodeSearchAdapter.Settings rgProfile = ripgrep == null
         ? RipgrepCodeSearchAdapter.Settings.unavailable()
         : new RipgrepCodeSearchAdapter.Settings(ripgrep, 512, 64, 3, 200, 4_096, 1_048_576, Duration.ofSeconds(5));
@@ -321,19 +389,24 @@ public final class SingleWorkspaceLauncher {
         git == null ? GitEvidenceSettings.unavailable() : GitEvidenceSettings.defaults(git));
   }
 
-  private static int httpPort(Map<String, String> values) {
+  private static int httpPort(Map<String, String> values, Map<String, String> sources) {
     String configured = values.get("port");
-    if (configured == null || configured.isBlank()) return 8080;
+    if (configured == null || configured.isBlank()) {
+      return Integer.parseInt(SingleWorkspaceConfigurationSchema.settings().get("port").defaultValue());
+    }
     try {
       int port = Integer.parseInt(configured);
-      if (port < 1 || port > 65_535) throw new IllegalArgumentException("port must be between 1 and 65535");
+      if (port < 1 || port > 65_535) {
+        throw invalidSetting("port", sources, "must be between 1 and 65535");
+      }
       return port;
     } catch (NumberFormatException error) {
-      throw new IllegalArgumentException("port must be an integer", error);
+      throw invalidSetting("port", sources, "must be an integer", error);
     }
   }
 
-  private static Duration virtualProjectSyncInterval(Map<String, String> values) {
+  private static Duration virtualProjectSyncInterval(
+      Map<String, String> values, Map<String, String> sources) {
     String configured = values.get("virtual_project_sync_interval");
     if (configured == null || configured.isBlank()) {
       return null;
@@ -342,13 +415,14 @@ public final class SingleWorkspaceLauncher {
     try {
       interval = Duration.parse(configured.trim());
     } catch (RuntimeException invalid) {
-      throw new IllegalArgumentException(
-          "virtual_project_sync_interval must be an ISO-8601 duration", invalid);
+      throw invalidSetting(
+          "virtual_project_sync_interval", sources, "must be an ISO-8601 duration", invalid);
     }
     if (interval.compareTo(VirtualProjectSyncScheduler.MIN_INTERVAL) < 0
         || interval.compareTo(VirtualProjectSyncScheduler.MAX_INTERVAL) > 0) {
-      throw new IllegalArgumentException(
-          "virtual_project_sync_interval must be between "
+      throw invalidSetting(
+          "virtual_project_sync_interval", sources,
+          "must be between "
               + VirtualProjectSyncScheduler.MIN_INTERVAL
               + " and "
               + VirtualProjectSyncScheduler.MAX_INTERVAL);
@@ -356,7 +430,8 @@ public final class SingleWorkspaceLauncher {
     return interval;
   }
 
-  private static int virtualProjectSyncConcurrency(Map<String, String> values) {
+  private static int virtualProjectSyncConcurrency(
+      Map<String, String> values, Map<String, String> sources) {
     String configured = values.get("virtual_project_sync_concurrency");
     if (configured == null || configured.isBlank()) {
       return VirtualProjectSyncScheduler.DEFAULT_MAX_CONCURRENT_PROJECTS;
@@ -364,29 +439,48 @@ public final class SingleWorkspaceLauncher {
     try {
       int concurrency = Integer.parseInt(configured.trim());
       if (concurrency < 1 || concurrency > 32) {
-        throw new IllegalArgumentException(
-            "virtual_project_sync_concurrency must be between 1 and 32");
+        throw invalidSetting(
+            "virtual_project_sync_concurrency", sources, "must be between 1 and 32");
       }
       return concurrency;
     } catch (NumberFormatException invalid) {
-      throw new IllegalArgumentException(
-          "virtual_project_sync_concurrency must be an integer", invalid);
+      throw invalidSetting(
+          "virtual_project_sync_concurrency", sources, "must be an integer", invalid);
     }
   }
 
-  private static String absoluteExecutable(String value, String key) {
+  private static String absoluteExecutable(
+      String value, String key, Map<String, String> sources) {
     if (value == null || value.isBlank()) return null;
     try {
-      if (!Path.of(value).isAbsolute()) throw new IllegalArgumentException(key + " must be an absolute path");
+      if (!Path.of(value).isAbsolute()) {
+        throw invalidSetting(key, sources, "must be an absolute path");
+      }
       return Path.of(value).normalize().toString();
     } catch (InvalidPathException error) {
-      throw new IllegalArgumentException(key + " is invalid", error);
+      throw invalidSetting(key, sources, "is invalid", error);
     }
   }
 
-  private static String configured(Map<String, String> values, String key, String fallback) {
+  private static String configured(Map<String, String> values, String key) {
     String value = values.get(key);
-    return value == null ? fallback : value;
+    return value == null
+        ? SingleWorkspaceConfigurationSchema.settings().get(key).defaultValue()
+        : value;
+  }
+
+  private static IllegalArgumentException invalidSetting(
+      String key, Map<String, String> sources, String message) {
+    return invalidSetting(key, sources, message, null);
+  }
+
+  private static IllegalArgumentException invalidSetting(
+      String key, Map<String, String> sources, String message, Throwable cause) {
+    String source = sources.getOrDefault(key, "application default");
+    String detail = "invalid configuration '" + key + "' from " + source + ": " + message;
+    return cause == null
+        ? new IllegalArgumentException(detail)
+        : new IllegalArgumentException(detail, cause);
   }
 
   public record Configuration(
@@ -447,12 +541,9 @@ public final class SingleWorkspaceLauncher {
       String openAiEndpoint,
       String openAiApiKey,
       String openAiModel,
-      String geminiEndpoint,
-      String geminiApiKey,
-      String geminiModel,
-      String groqEndpoint,
-      String groqApiKey,
-      String groqModel,
+      String deepSeekEndpoint,
+      String deepSeekApiKey,
+      String deepSeekModel,
       List<ModelConfig> llmModels)
       implements LlmProviderSettings {
     private RuntimeLlmSettings {

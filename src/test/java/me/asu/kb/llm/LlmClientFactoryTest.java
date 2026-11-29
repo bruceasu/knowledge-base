@@ -18,11 +18,6 @@ class LlmClientFactoryTest {
                     null,
                     null,
                     null,
-                    null,
-                    null,
-                    null,
-                    null,
-                    null,
                     null));
 
     assertInstanceOf(EchoLlmClient.class, client);
@@ -37,11 +32,6 @@ class LlmClientFactoryTest {
                     "ollama",
                     null,
                     "http://localhost:11434/api/generate",
-                    null,
-                    null,
-                    null,
-                    null,
-                    null,
                     null,
                     null,
                     null));
@@ -60,56 +50,9 @@ class LlmClientFactoryTest {
                     null,
                     "https://example.com/v1/chat/completions",
                     "sk-test",
-                    null,
-                    null,
-                    null,
-                    null,
-                    null,
                     null));
 
     assertInstanceOf(OpenAiLlmClient.class, client);
-  }
-
-  @Test
-  void createsGeminiClient() {
-    LlmClient client =
-        new LlmClientFactory()
-            .create(
-                new TestSettings(
-                    "gemini",
-                    "gemini-2.0-flash",
-                    null,
-                    null,
-                    null,
-                    "https://generativelanguage.googleapis.com/v1beta",
-                    "gem-key",
-                    null,
-                    null,
-                    null,
-                    null));
-
-    assertInstanceOf(GeminiLlmClient.class, client);
-  }
-
-  @Test
-  void createsGroqClient() {
-    LlmClient client =
-        new LlmClientFactory()
-            .create(
-                new TestSettings(
-                    "groq",
-                    "llama-3.1-8b-instant",
-                    null,
-                    null,
-                    null,
-                    null,
-                    null,
-                    "https://example.com/openai/v1/chat/completions",
-                    "gq-test",
-                    null,
-                    null));
-
-    assertInstanceOf(GroqLlmClient.class, client);
   }
 
   @Test
@@ -125,11 +68,6 @@ class LlmClientFactoryTest {
                         null,
                         null,
                         null,
-                        null,
-                        null,
-                        null,
-                        null,
-                        null,
                         null)));
   }
 
@@ -139,12 +77,7 @@ class LlmClientFactoryTest {
       String ollamaEndpoint,
       String openAiEndpoint,
       String openAiApiKey,
-      String geminiEndpoint,
-      String geminiApiKey,
-      String groqEndpoint,
-      String groqApiKey,
-      String openAiModel,
-      String geminiModel)
+      String openAiModel)
       implements LlmProviderSettings {
 
     @Override
@@ -173,38 +106,8 @@ class LlmClientFactoryTest {
     }
 
     @Override
-    public String geminiEndpoint() {
-      return geminiEndpoint;
-    }
-
-    @Override
-    public String geminiApiKey() {
-      return geminiApiKey;
-    }
-
-    @Override
-    public String groqEndpoint() {
-      return groqEndpoint;
-    }
-
-    @Override
-    public String groqApiKey() {
-      return groqApiKey;
-    }
-
-    @Override
     public String openAiModel() {
       return openAiModel;
-    }
-
-    @Override
-    public String geminiModel() {
-      return geminiModel;
-    }
-
-    @Override
-    public String groqModel() {
-      return null;
     }
 
     @Override
@@ -225,12 +128,6 @@ class LlmClientFactoryTest {
                   @Override public String openAiEndpoint() { return null; }
                   @Override public String openAiApiKey() { return null; }
                   @Override public String openAiModel() { return null; }
-                  @Override public String geminiEndpoint() { return null; }
-                  @Override public String geminiApiKey() { return null; }
-                  @Override public String geminiModel() { return null; }
-                  @Override public String groqEndpoint() { return null; }
-                  @Override public String groqApiKey() { return null; }
-                  @Override public String groqModel() { return null; }
                   @Override public java.util.List<ModelConfig> llmModels() {
                     return java.util.List.of(new ModelConfig("echo", "model1"), new ModelConfig("echo", "model2"));
                   }

@@ -67,7 +67,7 @@ class SingleWorkspaceHttpIntegrationTest {
       app.start();
       waitForHealth(client, port);
 
-      HttpResponse<String> ready = get(client, port, "/api/v2/ready");
+      HttpResponse<String> ready = get(client, port, "/api/ready");
       assertEquals(200, ready.statusCode());
       assertTrue(ready.body().contains("\"ready\":true"));
       assertFalse(ready.body().contains(root.toString()));
@@ -77,13 +77,13 @@ class SingleWorkspaceHttpIntegrationTest {
       assertTrue(webUi.body().contains("src=\"./app.js\""));
       HttpResponse<String> webUiScript = get(client, port, "/webui/app.js");
       assertEquals(200, webUiScript.statusCode());
-      assertTrue(webUiScript.body().contains("/api/v2/knowledge/search"));
+      assertTrue(webUiScript.body().contains("/api/knowledge/search"));
       assertFalse(webUiScript.body().contains("/api/v1"));
       assertFalse(webUiScript.body().contains("workspaceId"));
 
       HttpResponse<String> obsolete =
           client.send(
-              HttpRequest.newBuilder(uri(port, "/api/v2/status"))
+              HttpRequest.newBuilder(uri(port, "/api/status"))
                   .header("X-Workspace-Id", "legacy")
                   .GET()
                   .build(),
@@ -102,18 +102,18 @@ class SingleWorkspaceHttpIntegrationTest {
       String objectId = "document:v1:sha256:" + sha256("doc:http-integration");
 
       HttpResponse<String> search =
-          get(client, port, "/api/v2/knowledge/search?query=deterministic&limit=5");
+          get(client, port, "/api/knowledge/search?query=deterministic&limit=5");
       assertEquals(200, search.statusCode());
       assertTrue(search.body().contains(objectId), search.body());
       assertFalse(search.body().contains("workspaceId"));
 
       HttpResponse<String> read =
-          get(client, port, "/api/v2/knowledge/objects/" + encode(objectId));
+          get(client, port, "/api/knowledge/objects/" + encode(objectId));
       assertEquals(200, read.statusCode());
       assertTrue(read.body().contains("Deterministic HTTP Service"));
 
       HttpResponse<String> trace =
-          get(client, port, "/api/v2/knowledge/trace/" + encode(objectId));
+          get(client, port, "/api/knowledge/trace/" + encode(objectId));
       assertEquals(200, trace.statusCode());
       assertTrue(trace.body().contains(objectId));
 
@@ -121,13 +121,13 @@ class SingleWorkspaceHttpIntegrationTest {
           postJson(
               client,
               port,
-              "/api/v2/knowledge/context",
+              "/api/knowledge/context",
               Map.of("target", "deterministic", "intent", "UNDERSTAND", "tokenBudget", 512));
       assertEquals(200, context.statusCode());
       assertTrue(context.body().contains(objectId));
 
       HttpResponse<String> missing =
-          get(client, port, "/api/v2/knowledge/objects/missing-object");
+          get(client, port, "/api/knowledge/objects/missing-object");
       assertEquals(404, missing.statusCode());
     } finally {
       app.close();
@@ -137,7 +137,7 @@ class SingleWorkspaceHttpIntegrationTest {
     assertEquals(1, documentCloseCount.get());
     assertEquals(ServiceLifecycleState.CLOSED, service.readiness().state());
     HttpClient newClient = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(1)).build();
-    assertThrows(IOException.class, () -> get(newClient, port, "/api/v2/health"));
+    assertThrows(IOException.class, () -> get(newClient, port, "/api/health"));
   }
 
   @Test
@@ -173,7 +173,7 @@ class SingleWorkspaceHttpIntegrationTest {
           postJson(
               client,
               port,
-              "/api/v2/documents",
+              "/api/documents",
               Map.of(
                   "filename", "http.md",
                   "content", "# HTTP\n\nfirst",
@@ -182,7 +182,7 @@ class SingleWorkspaceHttpIntegrationTest {
       assertEquals(200, created.statusCode());
       long documentId = extractId(created.body());
 
-      HttpResponse<String> view = get(client, port, "/api/v2/documents/" + documentId);
+      HttpResponse<String> view = get(client, port, "/api/documents/" + documentId);
       assertEquals(200, view.statusCode());
       assertTrue(view.body().contains("# HTTP"), view.body());
       assertTrue(view.body().contains("HTTP Article"), view.body());
@@ -192,7 +192,7 @@ class SingleWorkspaceHttpIntegrationTest {
           patchJson(
               client,
               port,
-              "/api/v2/documents/" + documentId,
+              "/api/documents/" + documentId,
               Map.of("content", "# HTTP\n\nsecond", "expectedBaseHash", "invalid-base"));
       assertEquals(409, conflict.statusCode());
       assertTrue(conflict.body().contains("DOCUMENT_CONFLICT"), conflict.body());
@@ -201,18 +201,18 @@ class SingleWorkspaceHttpIntegrationTest {
           patchJson(
               client,
               port,
-              "/api/v2/documents/" + documentId,
+              "/api/documents/" + documentId,
               Map.of("content", "# HTTP\n\nfirst", "title", "Updated HTTP"));
       assertEquals(200, metadata.statusCode());
       assertTrue(metadata.body().contains("Updated HTTP"), metadata.body());
 
       HttpResponse<String> history =
-          get(client, port, "/api/v2/documents/" + documentId + "/revisions");
+          get(client, port, "/api/documents/" + documentId + "/revisions");
       assertEquals(200, history.statusCode());
       assertTrue(history.body().contains("document-revisions"), history.body());
 
       HttpResponse<String> page =
-          get(client, port, "/api/v2/documents?limit=1&offset=0&query=HTTP");
+          get(client, port, "/api/documents?limit=1&offset=0&query=HTTP");
       assertEquals(200, page.statusCode());
       assertTrue(page.body().contains("\"limit\":1"), page.body());
       assertTrue(page.body().contains("\"total\":1"), page.body());
@@ -233,11 +233,11 @@ class SingleWorkspaceHttpIntegrationTest {
       waitForHealth(client, port);
 
       HttpResponse<String> created =
-          postJson(client, port, "/api/v2/sessions", Map.of("title", "Daily"));
+          postJson(client, port, "/api/sessions", Map.of("title", "Daily"));
       assertEquals(200, created.statusCode());
       long sessionId = extractId(created.body());
 
-      HttpResponse<String> listed = get(client, port, "/api/v2/sessions");
+      HttpResponse<String> listed = get(client, port, "/api/sessions");
       assertEquals(200, listed.statusCode());
       assertTrue(listed.body().contains("Daily"), listed.body());
 
@@ -245,7 +245,7 @@ class SingleWorkspaceHttpIntegrationTest {
           postJson(
               client,
               port,
-              "/api/v2/sessions/" + sessionId + "/messages",
+              "/api/sessions/" + sessionId + "/messages",
               Map.of("role", "user", "content", "What changed today?"));
       assertEquals(200, message.statusCode());
 
@@ -253,21 +253,21 @@ class SingleWorkspaceHttpIntegrationTest {
           postJson(
               client,
               port,
-              "/api/v2/sessions/" + sessionId + "/summary",
+              "/api/sessions/" + sessionId + "/summary",
               Map.of("summaryText", "Daily notes"));
       assertEquals(200, summary.statusCode());
 
       HttpResponse<String> exported =
-          get(client, port, "/api/v2/sessions/" + sessionId + "/export");
+          get(client, port, "/api/sessions/" + sessionId + "/export");
       assertEquals(200, exported.statusCode());
       assertTrue(exported.body().contains("What changed today?"), exported.body());
       assertTrue(exported.body().contains("Daily notes"), exported.body());
 
       HttpResponse<String> imported =
-          postRawJson(client, port, "/api/v2/sessions/import", exported.body());
+          postRawJson(client, port, "/api/sessions/import", exported.body());
       assertEquals(200, imported.statusCode());
 
-      HttpResponse<String> relisted = get(client, port, "/api/v2/sessions");
+      HttpResponse<String> relisted = get(client, port, "/api/sessions");
       assertEquals(200, relisted.statusCode());
       assertTrue(countOccurrences(relisted.body(), "Daily") >= 2, relisted.body());
     } finally {
@@ -427,7 +427,7 @@ class SingleWorkspaceHttpIntegrationTest {
     IOException lastFailure = null;
     while (System.nanoTime() < deadline) {
       try {
-        if (get(client, port, "/api/v2/health").statusCode() == 200) {
+        if (get(client, port, "/api/health").statusCode() == 200) {
           return;
         }
       } catch (IOException failure) {

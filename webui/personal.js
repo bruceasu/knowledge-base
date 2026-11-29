@@ -1,6 +1,6 @@
 "use strict";
 const $ = (id) => document.getElementById(id);
-const base = "/api/v2/personal";
+const base = "/api/personal";
 const labels = {pending:"原件已保存，等待处理",ready:"可查询",partial:"部分可查询",failed:"处理失败",unsupported:"原件已保存，暂不支持提取正文"};
 let revision, nextCursor, documentId, refreshSequence = 0, pollTimer;
 let pendingNote = null;

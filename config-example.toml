@@ -1,13 +1,13 @@
 # Copy to ~/.config/knowledge/config.toml for automatic loading, or pass with --config.
 # Relative paths are resolved from this TOML file.
-# The service requires exactly one workspace root; this example chooses a local folder.
+# Required, with no application default: the service needs exactly one workspace root.
 workspace_root = "./service-workspace"
 
 # HTTP listener. Defaults to 8080.
 port = 8080
 
 # LLM provider defaults to ollama. Supported providers include ollama, openai,
-# gemini, groq, and echo (useful for local smoke checks without model answers).
+# deepseek, and echo (useful for local smoke checks without model answers).
 llm_provider = "ollama"
 # Legacy alias, if used, takes precedence over llm_provider:
 # llm = "ollama"
@@ -19,15 +19,10 @@ openai_url = "https://api.openai.com/v1/chat/completions"
 openai_model = "gpt-4o-mini"
 openai_api_key = ""
 
-# Gemini provider settings.
-gemini_url = "https://generativelanguage.googleapis.com/v1beta"
-gemini_model = "gemini-2.0-flash"
-gemini_api_key = ""
-
-# Groq provider settings.
-groq_url = "https://api.groq.com/openai/v1/chat/completions"
-groq_model = "llama-3.1-8b-instant"
-groq_api_key = ""
+# DeepSeek provider settings.
+deepseek_url = "https://api.deepseek.com/chat/completions"
+deepseek_model = "deepseek-flash"
+deepseek_api_key = ""
 
 # Optional external tools. Empty means unavailable; configured paths must be absolute.
 ripgrep_executable = ""
@@ -48,7 +43,7 @@ trusted_proxy_secret_file = ""
 personal_storage_quota_bytes = 0
 
 # Environment overrides use KB_ + the uppercase TOML key, for example KB_PORT=9090.
-# OPENAI_API_KEY, GEMINI_API_KEY, and GROQ_API_KEY also override their matching keys.
+# OPENAI_API_KEY and DEEPSEEK_API_KEY also override their matching keys.
 # TOML values may expand environment variables. The referenced name must be defined:
 # openai_api_key = "${OPENAI_API_KEY}"
 #

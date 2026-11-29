@@ -36,7 +36,7 @@ import me.asu.kb.runtime.SingleWorkspaceServiceConfig;
 import me.asu.kb.runtime.VirtualProjectApplication;
 import me.asu.kb.service.KnowledgeBase;
 
-/** Breaking workspace-free HTTP transport mounted only under {@code /api/v2}. */
+/** Breaking workspace-free HTTP transport mounted only under {@code /api}. */
 public final class SingleWorkspaceHttpApp implements AutoCloseable {
   private static final Duration REQUEST_DEADLINE = Duration.ofSeconds(10);
   private static final int JSON_OPTIONS =
@@ -91,92 +91,92 @@ public final class SingleWorkspaceHttpApp implements AutoCloseable {
   private void registerRoutes() {
     server.addRoute("/{*}", this::root, "GET");
     server.addRoute("/webui/{*}", this::bundledWebUi, "GET");
-    server.addRoute("/api/v2/health", guarded(this::health), "GET");
-    server.addRoute("/api/v2/ready", guarded(this::ready), "GET");
-    server.addRoute("/api/v2/status", guarded(this::status), "GET");
+    server.addRoute("/api/health", guarded(this::health), "GET");
+    server.addRoute("/api/ready", guarded(this::ready), "GET");
+    server.addRoute("/api/status", guarded(this::status), "GET");
     server.addRoute(
-        "/api/v2/knowledge/search", guarded(this::knowledgeSearch), "GET", "POST");
-    server.addRoute("/api/v2/knowledge/objects/{id}", guarded(this::knowledgeGet), "GET");
-    server.addRoute("/api/v2/knowledge/trace/{id}", guarded(this::trace), "GET");
-    server.addRoute("/api/v2/knowledge/context", guarded(this::context), "POST");
+        "/api/knowledge/search", guarded(this::knowledgeSearch), "GET", "POST");
+    server.addRoute("/api/knowledge/objects/{id}", guarded(this::knowledgeGet), "GET");
+    server.addRoute("/api/knowledge/trace/{id}", guarded(this::trace), "GET");
+    server.addRoute("/api/knowledge/context", guarded(this::context), "POST");
     addVirtualProjectRoute(
-        "/api/v2/virtual-projects", VirtualProjectApplication.Operation.LIST_PROJECTS, "GET");
+        "/api/virtual-projects", VirtualProjectApplication.Operation.LIST_PROJECTS, "GET");
     addVirtualProjectRoute(
-        "/api/v2/virtual-projects", VirtualProjectApplication.Operation.CREATE_PROJECT, "POST");
+        "/api/virtual-projects", VirtualProjectApplication.Operation.CREATE_PROJECT, "POST");
     addVirtualProjectRoute(
-        "/api/v2/virtual-projects/{id}", VirtualProjectApplication.Operation.GET_PROJECT, "GET");
+        "/api/virtual-projects/{id}", VirtualProjectApplication.Operation.GET_PROJECT, "GET");
     addVirtualProjectRoute(
-        "/api/v2/virtual-projects/{id}", VirtualProjectApplication.Operation.UPDATE_PROJECT, "PATCH");
+        "/api/virtual-projects/{id}", VirtualProjectApplication.Operation.UPDATE_PROJECT, "PATCH");
     addVirtualProjectRoute(
-        "/api/v2/virtual-projects/{id}", VirtualProjectApplication.Operation.DELETE_PROJECT, "DELETE");
+        "/api/virtual-projects/{id}", VirtualProjectApplication.Operation.DELETE_PROJECT, "DELETE");
     addVirtualProjectRoute(
-        "/api/v2/virtual-projects/{id}/status",
+        "/api/virtual-projects/{id}/status",
         VirtualProjectApplication.Operation.GET_PROJECT_STATUS,
         "GET");
     addVirtualProjectRoute(
-        "/api/v2/virtual-projects/{id}/sync",
+        "/api/virtual-projects/{id}/sync",
         VirtualProjectApplication.Operation.SYNCHRONIZE_PROJECT,
         "POST");
     addVirtualProjectRoute(
-        "/api/v2/virtual-projects/{id}/resources",
+        "/api/virtual-projects/{id}/resources",
         VirtualProjectApplication.Operation.LIST_RESOURCES,
         "GET");
     addVirtualProjectRoute(
-        "/api/v2/virtual-projects/{id}/resources",
+        "/api/virtual-projects/{id}/resources",
         VirtualProjectApplication.Operation.ADD_RESOURCE,
         "POST");
     addVirtualProjectRoute(
-        "/api/v2/virtual-projects/{id}/resources/{referenceId}",
+        "/api/virtual-projects/{id}/resources/{referenceId}",
         VirtualProjectApplication.Operation.REMOVE_RESOURCE,
         "DELETE");
     addVirtualProjectRoute(
-        "/api/v2/virtual-projects/{id}/files",
+        "/api/virtual-projects/{id}/files",
         VirtualProjectApplication.Operation.CREATE_FILE,
         "POST");
     addVirtualProjectRoute(
-        "/api/v2/virtual-projects/{id}/files/append",
+        "/api/virtual-projects/{id}/files/append",
         VirtualProjectApplication.Operation.APPEND_FILE,
         "POST");
     addVirtualProjectRoute(
-        "/api/v2/virtual-projects/{id}/files/replace",
+        "/api/virtual-projects/{id}/files/replace",
         VirtualProjectApplication.Operation.REPLACE_FILE,
         "POST");
     addVirtualProjectRoute(
-        "/api/v2/virtual-projects/{id}/files/edit",
+        "/api/virtual-projects/{id}/files/edit",
         VirtualProjectApplication.Operation.EDIT_FILE,
         "POST");
     addVirtualProjectRoute(
-        "/api/v2/virtual-projects/{id}/files",
+        "/api/virtual-projects/{id}/files",
         VirtualProjectApplication.Operation.DELETE_FILE,
         "DELETE");
-    addDocumentRoute("/api/v2/ingest/file", SingleWorkspaceDocumentApplication.Operation.INGEST_FILE, "POST");
-    addDocumentRoute("/api/v2/ingest/dir", SingleWorkspaceDocumentApplication.Operation.INGEST_DIRECTORY, "POST");
-    addDocumentRoute("/api/v2/index/rebuild", SingleWorkspaceDocumentApplication.Operation.REBUILD_INDEX, "POST");
-    addDocumentRoute("/api/v2/roots", SingleWorkspaceDocumentApplication.Operation.LIST_ROOTS, "GET");
-    addDocumentRoute("/api/v2/roots/remove", SingleWorkspaceDocumentApplication.Operation.REMOVE_ROOT, "POST");
-    addDocumentRoute("/api/v2/documents", SingleWorkspaceDocumentApplication.Operation.LIST_DOCUMENTS, "GET");
-    addDocumentRoute("/api/v2/documents", SingleWorkspaceDocumentApplication.Operation.CREATE_DOCUMENT, "POST");
-    addDocumentRoute("/api/v2/documents/{id}", SingleWorkspaceDocumentApplication.Operation.GET_DOCUMENT, "GET");
-    addDocumentRoute("/api/v2/documents/{id}", SingleWorkspaceDocumentApplication.Operation.UPDATE_DOCUMENT, "PATCH");
-    addDocumentRoute("/api/v2/documents/{id}", SingleWorkspaceDocumentApplication.Operation.DELETE_DOCUMENT, "DELETE");
-    addDocumentRoute("/api/v2/documents/{id}/revisions", SingleWorkspaceDocumentApplication.Operation.DOCUMENT_REVISIONS, "GET");
-    addDocumentRoute("/api/v2/documents/{id}/revisions/{revision}/restore", SingleWorkspaceDocumentApplication.Operation.RESTORE_REVISION, "POST");
-    addDocumentRoute("/api/v2/trash", SingleWorkspaceDocumentApplication.Operation.LIST_TRASH, "GET");
-    addDocumentRoute("/api/v2/trash/{id}/restore", SingleWorkspaceDocumentApplication.Operation.RESTORE_TRASH, "POST");
-    addDocumentRoute("/api/v2/ask", SingleWorkspaceDocumentApplication.Operation.ASK, "POST");
-    addDocumentRoute("/api/v2/sessions", SingleWorkspaceDocumentApplication.Operation.LIST_SESSIONS, "GET");
-    addDocumentRoute("/api/v2/sessions", SingleWorkspaceDocumentApplication.Operation.CREATE_SESSION, "POST");
-    addDocumentRoute("/api/v2/sessions/{id}", SingleWorkspaceDocumentApplication.Operation.GET_SESSION, "GET");
-    addDocumentRoute("/api/v2/sessions/{id}", SingleWorkspaceDocumentApplication.Operation.UPDATE_SESSION, "PATCH");
-    addDocumentRoute("/api/v2/sessions/{id}", SingleWorkspaceDocumentApplication.Operation.DELETE_SESSION, "DELETE");
-    addDocumentRoute("/api/v2/sessions/{id}/messages", SingleWorkspaceDocumentApplication.Operation.LIST_MESSAGES, "GET");
-    addDocumentRoute("/api/v2/sessions/{id}/messages", SingleWorkspaceDocumentApplication.Operation.APPEND_MESSAGE, "POST");
-    addDocumentRoute("/api/v2/sessions/{id}/summary", SingleWorkspaceDocumentApplication.Operation.GET_SUMMARY, "GET");
-    addDocumentRoute("/api/v2/sessions/{id}/summary", SingleWorkspaceDocumentApplication.Operation.UPDATE_SUMMARY, "POST");
-    addDocumentRoute("/api/v2/sessions/{id}/export", SingleWorkspaceDocumentApplication.Operation.EXPORT_SESSION, "GET");
-    addDocumentRoute("/api/v2/sessions/import", SingleWorkspaceDocumentApplication.Operation.IMPORT_SESSION, "POST");
-    addDocumentRoute("/api/v2/maintenance/cleanup", SingleWorkspaceDocumentApplication.Operation.CLEANUP, "POST");
-    addDocumentRoute("/api/v2/maintenance/events", SingleWorkspaceDocumentApplication.Operation.RECENT_EVENTS, "GET");
+    addDocumentRoute("/api/ingest/file", SingleWorkspaceDocumentApplication.Operation.INGEST_FILE, "POST");
+    addDocumentRoute("/api/ingest/dir", SingleWorkspaceDocumentApplication.Operation.INGEST_DIRECTORY, "POST");
+    addDocumentRoute("/api/index/rebuild", SingleWorkspaceDocumentApplication.Operation.REBUILD_INDEX, "POST");
+    addDocumentRoute("/api/roots", SingleWorkspaceDocumentApplication.Operation.LIST_ROOTS, "GET");
+    addDocumentRoute("/api/roots/remove", SingleWorkspaceDocumentApplication.Operation.REMOVE_ROOT, "POST");
+    addDocumentRoute("/api/documents", SingleWorkspaceDocumentApplication.Operation.LIST_DOCUMENTS, "GET");
+    addDocumentRoute("/api/documents", SingleWorkspaceDocumentApplication.Operation.CREATE_DOCUMENT, "POST");
+    addDocumentRoute("/api/documents/{id}", SingleWorkspaceDocumentApplication.Operation.GET_DOCUMENT, "GET");
+    addDocumentRoute("/api/documents/{id}", SingleWorkspaceDocumentApplication.Operation.UPDATE_DOCUMENT, "PATCH");
+    addDocumentRoute("/api/documents/{id}", SingleWorkspaceDocumentApplication.Operation.DELETE_DOCUMENT, "DELETE");
+    addDocumentRoute("/api/documents/{id}/revisions", SingleWorkspaceDocumentApplication.Operation.DOCUMENT_REVISIONS, "GET");
+    addDocumentRoute("/api/documents/{id}/revisions/{revision}/restore", SingleWorkspaceDocumentApplication.Operation.RESTORE_REVISION, "POST");
+    addDocumentRoute("/api/trash", SingleWorkspaceDocumentApplication.Operation.LIST_TRASH, "GET");
+    addDocumentRoute("/api/trash/{id}/restore", SingleWorkspaceDocumentApplication.Operation.RESTORE_TRASH, "POST");
+    addDocumentRoute("/api/ask", SingleWorkspaceDocumentApplication.Operation.ASK, "POST");
+    addDocumentRoute("/api/sessions", SingleWorkspaceDocumentApplication.Operation.LIST_SESSIONS, "GET");
+    addDocumentRoute("/api/sessions", SingleWorkspaceDocumentApplication.Operation.CREATE_SESSION, "POST");
+    addDocumentRoute("/api/sessions/{id}", SingleWorkspaceDocumentApplication.Operation.GET_SESSION, "GET");
+    addDocumentRoute("/api/sessions/{id}", SingleWorkspaceDocumentApplication.Operation.UPDATE_SESSION, "PATCH");
+    addDocumentRoute("/api/sessions/{id}", SingleWorkspaceDocumentApplication.Operation.DELETE_SESSION, "DELETE");
+    addDocumentRoute("/api/sessions/{id}/messages", SingleWorkspaceDocumentApplication.Operation.LIST_MESSAGES, "GET");
+    addDocumentRoute("/api/sessions/{id}/messages", SingleWorkspaceDocumentApplication.Operation.APPEND_MESSAGE, "POST");
+    addDocumentRoute("/api/sessions/{id}/summary", SingleWorkspaceDocumentApplication.Operation.GET_SUMMARY, "GET");
+    addDocumentRoute("/api/sessions/{id}/summary", SingleWorkspaceDocumentApplication.Operation.UPDATE_SUMMARY, "POST");
+    addDocumentRoute("/api/sessions/{id}/export", SingleWorkspaceDocumentApplication.Operation.EXPORT_SESSION, "GET");
+    addDocumentRoute("/api/sessions/import", SingleWorkspaceDocumentApplication.Operation.IMPORT_SESSION, "POST");
+    addDocumentRoute("/api/maintenance/cleanup", SingleWorkspaceDocumentApplication.Operation.CLEANUP, "POST");
+    addDocumentRoute("/api/maintenance/events", SingleWorkspaceDocumentApplication.Operation.RECENT_EVENTS, "GET");
   }
 
   public void configurePersonalAccess(me.asu.kb.runtime.PersonalKnowledgeSettings settings)

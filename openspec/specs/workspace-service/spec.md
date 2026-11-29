@@ -9,6 +9,8 @@ The service MUST load `~/.config/knowledge/env` when present and MUST let proces
 
 Configuration values MUST be resolved in this order: CLI arguments, process environment, the loaded env file, TOML values, then application defaults. `KB_` followed by the uppercase configuration key MUST map to that configuration key. The service MUST support `${ENV_NAME}` expansion in TOML using process environment values before env-file values and MUST fail clearly when a referenced variable is undefined.
 
+The launcher MUST maintain one runtime definition of supported configuration keys and defaults. `config-example.toml` MUST include every supported setting and show each setting's runtime default; required settings without a runtime default MUST be identified as required. Unknown TOML keys and unknown `KB_` configuration variables MUST fail with a diagnostic that identifies the key and source without echoing configured values.
+
 #### Scenario: Automatic home configuration is available
 - **WHEN** the user starts the service without `--config` or `KB_CONFIG` and the default home configuration exists
 - **THEN** the launcher reads `~/.config/knowledge/config.toml` and applies environment and CLI overrides according to the defined precedence
@@ -20,6 +22,18 @@ Configuration values MUST be resolved in this order: CLI arguments, process envi
 #### Scenario: TOML expands an environment variable
 - **WHEN** a TOML value contains `${ENV_NAME}` and the variable is present in process environment or the loaded env file
 - **THEN** the process value is used when both sources define the variable; otherwise the env-file value is used
+
+#### Scenario: Undefined TOML environment reference is diagnosed
+- **WHEN** a TOML value references an environment variable that is absent from both sources
+- **THEN** startup fails with the setting name, TOML file, and line number without displaying the configured value
+
+#### Scenario: Invalid configuration identifies its source
+- **WHEN** a supported setting has an invalid value
+- **THEN** the diagnostic identifies the setting and the winning source without displaying the value
+
+#### Scenario: Example configuration stays complete
+- **WHEN** the launcher schema adds or changes a setting or default
+- **THEN** `config-example.toml` lists every supported setting and matches each available runtime default
 
 ### Requirement: Server owns workspace resources
 The system MUST provide one server process that owns exactly one workspace context. That context MUST own its mutable SQLite and Lucene resources and MUST be identified by the configured normalized root only within trusted status/configuration output; clients MUST NOT select it through a logical workspace ID.

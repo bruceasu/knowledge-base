@@ -1,11 +1,14 @@
 package me.asu.kb.runtime;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -23,7 +26,7 @@ class SingleWorkspaceLauncherTest {
             + "llm_provider = \"ollama\"\n");
 
     SingleWorkspaceLauncher.Configuration loaded =
-        SingleWorkspaceLauncher.load(
+        load(
             new String[] {
               "--config", config.toString(),
               "--workspace-root", fromCli.toString(),
@@ -47,20 +50,158 @@ class SingleWorkspaceLauncherTest {
     assertThrows(
         IllegalArgumentException.class,
         () ->
-            SingleWorkspaceLauncher.load(
+            load(
                 new String[] {
                   "--workspace-root", root.toString(), "--ctags-executable", "ctags"
                 }));
     assertThrows(
         IllegalArgumentException.class,
         () ->
-            SingleWorkspaceLauncher.load(
+            load(
                 new String[] {"--workspace-root", root.toString(), "--workspace", "legacy"}));
     assertTrue(Files.notExists(root));
     assertThrows(
         IllegalArgumentException.class,
         () ->
-            SingleWorkspaceLauncher.load(
+            load(
                 new String[] {"--workspace-root", root.toString(), "--port", "70000"}));
+  }
+
+  @Test
+  void processEnvironmentOverridesEnvFileAndTomlWhileCliRemainsHighestPriority()
+      throws Exception {
+    Path home = temporaryDirectory.resolve("home");
+    Path config = home.resolve(".config/knowledge/config.toml");
+    Files.createDirectories(config.getParent());
+    Files.writeString(
+        config,
+        "workspace_root = \"workspace\"\n"
+            + "port = 8080\n"
+            + "model = \"toml-model\"\n"
+            + "openai_api_key = \"toml-secret\"\n");
+    Files.writeString(
+        config.resolveSibling("env"),
+        "KB_PORT=7070\nMODEL=file-model\nOPENAI_API_KEY=file-secret\n");
+    Map<String, String> processEnvironment =
+        Map.of("KB_PORT", "9090", "MODEL", "system-model", "OPENAI_API_KEY", "system-secret");
+
+    SingleWorkspaceLauncher.Configuration fileOverride =
+        SingleWorkspaceLauncher.load(new String[0], home, Map.of());
+    SingleWorkspaceLauncher.Configuration loaded =
+        SingleWorkspaceLauncher.load(new String[0], home, processEnvironment);
+    SingleWorkspaceLauncher.Configuration cliOverride =
+        SingleWorkspaceLauncher.load(new String[] {"--port", "9191"}, home, processEnvironment);
+
+    assertEquals(7070, fileOverride.httpPort());
+    assertEquals("file-model", fileOverride.llm().model());
+    assertEquals("file-secret", fileOverride.llm().openAiApiKey());
+    assertEquals(9090, loaded.httpPort());
+    assertEquals("system-model", loaded.llm().model());
+    assertEquals("system-secret", loaded.llm().openAiApiKey());
+    assertEquals(9191, cliOverride.httpPort());
+  }
+
+  @Test
+  void explicitEnvironmentAndAutomaticConfigPathsFollowTheirDocumentedOrder() throws Exception {
+    Path home = temporaryDirectory.resolve("path-home");
+    Path autoConfig = home.resolve(".config/knowledge/config.toml");
+    Path envConfig = temporaryDirectory.resolve("env-config.toml");
+    Path systemConfig = temporaryDirectory.resolve("system-config.toml");
+    Path explicitConfig = temporaryDirectory.resolve("explicit-config.toml");
+    writeConfig(autoConfig, 8001);
+    writeConfig(envConfig, 8002);
+    writeConfig(systemConfig, 8003);
+    writeConfig(explicitConfig, 8004);
+    Files.writeString(autoConfig.resolveSibling("env"), "KB_CONFIG=" + envConfig + "\n");
+
+    assertEquals(8002, SingleWorkspaceLauncher.load(new String[0], home, Map.of()).httpPort());
+    assertEquals(
+        8003,
+        SingleWorkspaceLauncher.load(
+                new String[0], home, Map.of("KB_CONFIG", systemConfig.toString()))
+            .httpPort());
+    assertEquals(
+        8004,
+        SingleWorkspaceLauncher.load(
+                new String[] {"--config", explicitConfig.toString()},
+                home,
+                Map.of("KB_CONFIG", systemConfig.toString()))
+            .httpPort());
+
+    Path autoOnlyHome = temporaryDirectory.resolve("auto-only-home");
+    writeConfig(autoOnlyHome.resolve(".config/knowledge/config.toml"), 8005);
+    assertEquals(
+        8005, SingleWorkspaceLauncher.load(new String[0], autoOnlyHome, Map.of()).httpPort());
+  }
+
+  @Test
+  void reportsUndefinedExpansionAndInvalidValuesWithSourceWithoutEchoingValues() throws Exception {
+    Path home = temporaryDirectory.resolve("diagnostic-home");
+    Path config = home.resolve(".config/knowledge/config.toml");
+    Files.createDirectories(config.getParent());
+    Files.writeString(config, "workspace_root = \"workspace\"\nmodel = \"${MISSING_MODEL}\"\n");
+    IllegalArgumentException undefined =
+        assertThrows(
+            IllegalArgumentException.class,
+            () -> SingleWorkspaceLauncher.load(new String[0], home, Map.of()));
+    assertTrue(undefined.getMessage().contains("model"));
+    assertTrue(undefined.getMessage().contains("MISSING_MODEL"));
+    assertTrue(undefined.getMessage().contains(config.toString()));
+    assertTrue(undefined.getMessage().contains("line 2"));
+
+    Files.writeString(config, "workspace_root = \"workspace\"\nport = \"9090-secret\"\n");
+    IllegalArgumentException invalidPort =
+        assertThrows(
+            IllegalArgumentException.class,
+            () -> SingleWorkspaceLauncher.load(new String[0], home, Map.of()));
+    assertTrue(invalidPort.getMessage().contains("port"));
+    assertTrue(invalidPort.getMessage().contains("TOML file"));
+    assertFalse(invalidPort.getMessage().contains("9090-secret"));
+
+    IllegalArgumentException invalidProvider =
+        assertThrows(
+            IllegalArgumentException.class,
+            () ->
+                SingleWorkspaceLauncher.load(
+                    new String[0], home, Map.of("KB_LLM_PROVIDER", "private-provider-value")));
+    assertTrue(invalidProvider.getMessage().contains("llm_provider"));
+    assertTrue(invalidProvider.getMessage().contains("process environment variable KB_LLM_PROVIDER"));
+    assertFalse(invalidProvider.getMessage().contains("private-provider-value"));
+  }
+
+  @Test
+  void exampleListsEverySupportedSettingAndMatchesRuntimeDefaults() throws Exception {
+    Map<String, String> example = new LinkedHashMap<>();
+    for (String raw : Files.readAllLines(Path.of("config-example.toml"))) {
+      String line = raw.trim();
+      if (line.isEmpty() || line.startsWith("#")) continue;
+      int separator = line.indexOf('=');
+      String key = line.substring(0, separator).trim();
+      String value = line.substring(separator + 1).trim();
+      if (value.length() >= 2 && value.startsWith("\"") && value.endsWith("\"")) {
+        value = value.substring(1, value.length() - 1);
+      }
+      example.put(key, value);
+    }
+
+    assertEquals(SingleWorkspaceConfigurationSchema.settings().keySet(), example.keySet());
+    SingleWorkspaceConfigurationSchema.settings()
+        .forEach(
+            (key, setting) -> {
+              if (setting.defaultValue() != null) {
+                assertEquals(setting.defaultValue(), example.get(key), key);
+              }
+            });
+  }
+
+  private SingleWorkspaceLauncher.Configuration load(String[] arguments) throws Exception {
+    return SingleWorkspaceLauncher.load(
+        arguments, temporaryDirectory.resolve("isolated-home"), Map.of());
+  }
+
+  private void writeConfig(Path path, int port) throws Exception {
+    Files.createDirectories(path.getParent());
+    Files.writeString(
+        path, "workspace_root = \"workspace\"\nport = " + port + "\n");
   }
 }

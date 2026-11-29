@@ -30,7 +30,7 @@
 
 ### Requirement: WebUI exposes safe virtual-project operations
 
-管理页 SHALL 提供虚拟项目列表/选择、资源引用查看、显式同步和同步状态查看入口，并复用现有 `/api/v2/virtual-projects` 路由。第一版 UI SHALL 不默认暴露删除源文件的操作；任何可能改变源文件或移除项目数据的危险操作 SHALL 显示范围和二次确认。
+管理页 SHALL 提供虚拟项目列表/选择、资源引用查看、显式同步和同步状态查看入口，并复用现有 `/api/virtual-projects` 路由。第一版 UI SHALL 不默认暴露删除源文件的操作；任何可能改变源文件或移除项目数据的危险操作 SHALL 显示范围和二次确认。
 
 #### Scenario: User synchronizes a virtual project
 

@@ -37,18 +37,18 @@ class SingleWorkspaceWebUiContractTest {
     assertFalse(scripts.contains("workspaceBody"));
     for (String endpoint :
         List.of(
-            "/api/v2/health",
-            "/api/v2/status",
-            "/api/v2/knowledge/search",
-            "/api/v2/knowledge/objects/",
-            "/api/v2/ask",
-            "/api/v2/sessions",
-            "/api/v2/documents",
-            "/api/v2/ingest/file",
-            "/api/v2/ingest/dir",
-            "/api/v2/index/rebuild",
-            "/api/v2/roots",
-            "/api/v2/virtual-projects")) {
+            "/api/health",
+            "/api/status",
+            "/api/knowledge/search",
+            "/api/knowledge/objects/",
+            "/api/ask",
+            "/api/sessions",
+            "/api/documents",
+            "/api/ingest/file",
+            "/api/ingest/dir",
+            "/api/index/rebuild",
+            "/api/roots",
+            "/api/virtual-projects")) {
       assertTrue(scripts.contains(endpoint), "missing retained endpoint " + endpoint);
     }
     assertTrue(scripts.contains("aria-busy"));

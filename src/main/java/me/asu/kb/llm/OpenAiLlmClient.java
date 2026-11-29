@@ -7,6 +7,9 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.List;
+import java.util.Map;
+import me.asu.json.OKJSON;
 
 public final class OpenAiLlmClient implements LlmClient {
 
@@ -25,15 +28,9 @@ public final class OpenAiLlmClient implements LlmClient {
   @Override
   public String generate(String prompt) {
     try {
-      String body =
-          "{"
-              + "\"model\":\""
-              + escape(model)
-              + "\","
-              + "\"messages\":[{\"role\":\"user\",\"content\":\""
-              + escape(prompt)
-              + "\"}]"
-              + "}";
+      String body = OKJSON.stringify(
+          Map.of("model", model, "messages", List.of(Map.of("role", "user", "content", prompt))),
+          OKJSON.OPTIONS_STRICT_POLICY);
       HttpRequest.Builder builder =
           HttpRequest.newBuilder(URI.create(endpoint))
               .timeout(Duration.ofSeconds(60))
@@ -57,50 +54,25 @@ public final class OpenAiLlmClient implements LlmClient {
 
   private void ensureSuccess(HttpResponse<String> response) throws IOException {
     if (response.statusCode() >= 400) {
-      throw new IOException("OpenAI request failed: " + response.statusCode() + " " + response.body());
+      throw new IOException("Chat completions request failed: HTTP " + response.statusCode());
     }
   }
 
-  private String extractMessage(String json) {
-    String token = "\"content\":";
-    int index = json.indexOf(token);
-    if (index < 0) {
-      return json;
+  private String extractMessage(String json) throws IOException {
+    Map<String, Object> response;
+    try {
+      response = OKJSON.toMap(json, OKJSON.OPTIONS_STRICT_POLICY);
+    } catch (RuntimeException invalid) {
+      throw new IOException("Chat completions returned invalid JSON");
     }
-    int start = json.indexOf('"', index + token.length());
-    if (start < 0) {
-      return json;
+    if (response != null
+        && response.get("choices") instanceof List<?> choices
+        && !choices.isEmpty()
+        && choices.get(0) instanceof Map<?, ?> choice
+        && choice.get("message") instanceof Map<?, ?> message
+        && message.get("content") instanceof String content) {
+      return content;
     }
-    return extractQuoted(json, start);
-  }
-
-  private String extractQuoted(String json, int startQuoteIndex) {
-    StringBuilder value = new StringBuilder();
-    boolean escaped = false;
-    for (int i = startQuoteIndex + 1; i < json.length(); i++) {
-      char c = json.charAt(i);
-      if (escaped) {
-        switch (c) {
-          case 'n' -> value.append('\n');
-          case 'r' -> value.append('\r');
-          case 't' -> value.append('\t');
-          case '"' -> value.append('"');
-          case '\\' -> value.append('\\');
-          default -> value.append(c);
-        }
-        escaped = false;
-      } else if (c == '\\') {
-        escaped = true;
-      } else if (c == '"') {
-        return value.toString();
-      } else {
-        value.append(c);
-      }
-    }
-    return json;
-  }
-
-  private String escape(String value) {
-    return value.replace("\\", "\\\\").replace("\"", "\\\"");
+    throw new IOException("Chat completions response has no assistant text");
   }
 }

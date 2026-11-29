@@ -65,9 +65,9 @@ OneNote HTML 以包含 HTML、图片和附件的 ZIP 接入，保留相对关系
 
 ## 5. 知识库对秘书的 API
 
-完整契约见 [personal-secretary-knowledge-handoff.md](personal-secretary-knowledge-handoff.md)，版本 `1.0`，新增前缀 `/api/v2/secretary`。
+完整契约见 [personal-secretary-knowledge-handoff.md](personal-secretary-knowledge-handoff.md)，版本 `1.0`，新增前缀 `/api/secretary`。
 
-这是独立适配层，复用现有业务能力，不改变现有 `/api/v2/knowledge/*` 和 `/api/v2/documents` 响应。新接口包括能力查询、搜索、分段读取、创建笔记和按幂等键查询创建结果。
+这是独立适配层，复用现有业务能力，不改变现有 `/api/knowledge/*` 和 `/api/documents` 响应。新接口包括能力查询、搜索、分段读取、创建笔记和按幂等键查询创建结果。
 
 知识库负责：鉴权与范围校验、文档身份映射、稳定分页、引用链接、持久化幂等记录、检索新鲜度和诊断。返回引用内容，不调用 LLM 代替秘书生成最终回答。
 
@@ -89,7 +89,7 @@ baseUrl 是秘书可达的 HTTPS API origin；publicBaseUrl 是用户浏览器�
 用户已于 2026-10-30 确认采用 Caddy + Authelia：Caddy 负责 HTTPS 和反向代理，Authelia 负责浏览器登录与二次验证；知识库负责秘书 Bearer 凭证及 scope/集合权限。浏览器与服务身份分别处理，不让秘书模拟登录或持有浏览器 cookie。
 
 - 浏览器 WebUI、附件、阅读页及浏览器业务 API 统一经过 forward_auth；写操作仍由应用执行 CSRF/Origin 校验。代理登录不能替代应用级写入保护。
-- 仅精确匹配 `/api/v2/secretary` 契约的 API 走服务凭证路径，不跳转登录页；后端必须验证 Bearer token。不能以“包含 Authorization header”为条件跳过浏览器认证，也不能放行整个 `/api/v2`。
+- 仅精确匹配 `/api/secretary` 契约的 API 走服务凭证路径，不跳转登录页；后端必须验证 Bearer token。不能以“包含 Authorization header”为条件跳过浏览器认证，也不能放行整个 `/api`。
 - 后端只绑定 loopback，或位于不发布后端端口的私有容器网络；外部只能访问代理。当前服务缺少独立 bind-host 配置，实施时需补齐或使用隔离网络，不能只写一条代理配置就认定不可绕过。
 - 代理清除外来身份头，再注入认证结果；应用只信任明确配置的代理来源。Authelia 不可用时浏览器入口拒绝访问，不回退匿名。
 - 验收覆盖后端直连、伪造身份头、未登录附件访问、未带 token 的秘书 API 和代理认证故障，均不得获得资料。

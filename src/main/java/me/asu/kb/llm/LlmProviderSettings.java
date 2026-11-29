@@ -16,17 +16,18 @@ public interface LlmProviderSettings {
 
   String openAiModel();
 
-  String geminiEndpoint();
+  default String deepSeekEndpoint() {
+    return null;
+  }
 
-  String geminiApiKey();
+  default String deepSeekApiKey() {
+    return null;
+  }
 
-  String geminiModel();
+  default String deepSeekModel() {
+    return null;
+  }
 
-  String groqEndpoint();
-
-  String groqApiKey();
-
-  String groqModel();
 
   List<ModelConfig> llmModels();
 

@@ -26,7 +26,7 @@
 
 部署基线为秘书与知识库不同主机。知识库由其主机独立管理，秘书不启动或停止知识库服务，不共享数据库和索引目录。
 
-前缀：`{baseUrl}/api/v2/secretary`，baseUrl 只含协议、主机及可选端口，不带路径、query、fragment 或 userinfo。必须 HTTPS，校验证书及主机名，不允许跳过 TLS 校验。客户端不跟随重定向，避免凭证泄漏。
+前缀：`{baseUrl}/api/secretary`，baseUrl 只含协议、主机及可选端口，不带路径、query、fragment 或 userinfo。必须 HTTPS，校验证书及主机名，不允许跳过 TLS 校验。客户端不跟随重定向，避免凭证泄漏。
 
 publicBaseUrl 必须是用户浏览器可达的 HTTPS 阅读入口，优先与 baseUrl 相同；允许 API 与浏览器入口不同，但二者须指向同一个知识库。禁止生成 localhost、容器名或文件路径形式的引用。用户应在设置中信任阅读 origin，不因服务端返回任意 origin 自动放宽链接限制。
 

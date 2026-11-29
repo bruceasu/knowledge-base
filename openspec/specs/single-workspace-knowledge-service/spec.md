@@ -48,7 +48,7 @@ The HTTP production entry points MUST use one shared launcher factory to load ca
 
 #### Scenario: Start HTTP from the executable jar
 - **WHEN** the operator starts the packaged jar with valid canonical configuration
-- **THEN** it opens one ready single-workspace composition and serves `/api/v2` plus the bundled WebUI without exposing `/api/v1`
+- **THEN** it opens one ready single-workspace composition and serves `/api` plus the bundled WebUI without a versioned route alias
 
 #### Scenario: Optional tool is not configured
 - **WHEN** a valid document-only service configuration omits an optional external tool
@@ -61,8 +61,15 @@ The retrieval package MUST provide an `AutoCloseable` runtime factory that owns 
 - **WHEN** the composition root wires retrieval and context building
 - **THEN** it uses their public factories and HTTP never imports or constructs package-internal implementation types
 
+### Requirement: HTTP launcher supports DeepSeek text generation
+The HTTP launcher MUST accept `ollama`, `openai`, `deepseek`, and `echo` as LLM providers. DeepSeek MUST use the OpenAI-compatible chat completions protocol, with configurable `deepseek_url`, `deepseek_model`, and `deepseek_api_key`. The default endpoint is `https://api.deepseek.com/chat/completions` and the default model is `deepseek-flash`.
+
+#### Scenario: Operator selects DeepSeek
+- **WHEN** the operator sets `llm_provider` to `deepseek` and supplies `DEEPSEEK_API_KEY`
+- **THEN** the launcher uses that key for DeepSeek and applies the configured endpoint and model or their defaults
+
 ### Requirement: Readiness and shutdown cover the complete composition
-The service MUST expose `/api/v2/health` for process liveness and `/api/v2/ready` for composition readiness. Readiness MUST return HTTP 200 only after the workspace store, projection/index recovery, and required application composition are usable, and HTTP 503 otherwise. Its stable payload MUST always contain `schemaVersion`, `ready`, `state`, `components`, `queueDepth`, and `freshness`, MUST use only bounded operator-safe failure reasons, and MUST NOT disclose the absolute workspace root. Shutdown MUST reject new operations, terminate or bound accepted operations, and close transport and application resources in a deterministic order.
+The service MUST expose `/api/health` for process liveness and `/api/ready` for composition readiness. Readiness MUST return HTTP 200 only after the workspace store, projection/index recovery, and required application composition are usable, and HTTP 503 otherwise. Its stable payload MUST always contain `schemaVersion`, `ready`, `state`, `components`, `queueDepth`, and `freshness`, MUST use only bounded operator-safe failure reasons, and MUST NOT disclose the absolute workspace root. Shutdown MUST reject new operations, terminate or bound accepted operations, and close transport and application resources in a deterministic order.
 
 #### Scenario: Store cannot open
 - **WHEN** SQLite initialization or compatible-layout validation fails
@@ -77,7 +84,7 @@ The service MUST expose `/api/v2/health` for process liveness and `/api/v2/ready
 - **THEN** document-only readiness remains available and dependent operations return explicit bounded incomplete or unavailable diagnostics
 
 ### Requirement: Breaking HTTP contract is workspace-free
-The new HTTP contract MUST be mounted under `/api/v2` without aliasing or redirecting `/api/v1`, and MUST expose supported status, ingestion, retrieval, ask, document/session, index/root, trace, and context operations without a workspace routing field. It MUST reject `workspaceId`, `workspace`, or `workspace_id` in query, JSON, or multipart input, and `X-Workspace-Id` or `X-Workspace` headers, before invoking application logic. Rejection MUST use HTTP 400 and code `OBSOLETE_WORKSPACE_FIELD`. It MUST NOT perform cross-workspace fallback or expose the internal constant workspace identity.
+The HTTP contract MUST use the unversioned `/api` prefix, without versioned aliases or redirects, and MUST expose supported status, ingestion, retrieval, ask, document/session, index/root, trace, and context operations without a workspace routing field. It MUST reject `workspaceId`, `workspace`, or `workspace_id` in query, JSON, or multipart input, and `X-Workspace-Id` or `X-Workspace` headers, before invoking application logic. Rejection MUST use HTTP 400 and code `OBSOLETE_WORKSPACE_FIELD`. It MUST NOT perform cross-workspace fallback or expose the internal constant workspace identity.
 
 #### Scenario: Client sends obsolete workspace routing
 - **WHEN** a request to the new API contains `workspaceId` or another workspace-selection field
@@ -98,15 +105,15 @@ End-to-end verification MUST start from a temporary empty new-format workspace a
 - **THEN** it demonstrates usable HTTP and bundled UI flows and leaves the repository's real workspace data untouched
 
 ### Requirement: Legacy runtime surfaces are absent
-The packaged product MUST use the single-workspace HTTP launcher as its default executable service entry and MUST NOT retain the retired MCP launcher. Production source, resources, configuration, and active documentation MUST NOT expose the legacy `/api/v1` application, logical workspace registration/selection, multi-workspace registry/context lifecycle, or an automatic fallback to legacy storage.
+The packaged product MUST use the single-workspace HTTP launcher as its default executable service entry and MUST NOT retain the retired MCP launcher. Production source, resources, configuration, and active documentation MUST NOT expose a legacy versioned API application, logical workspace registration/selection, multi-workspace registry/context lifecycle, or an automatic fallback to legacy storage.
 
 #### Scenario: Start the packaged service
 - **WHEN** an operator starts the executable jar without selecting another main class
-- **THEN** the single-workspace HTTP service requires canonical `workspace_root` configuration and does not start the retired MCP launcher or legacy CLI or `/api/v1` server
+- **THEN** the single-workspace HTTP service requires canonical `workspace_root` configuration and does not start the retired MCP launcher, legacy CLI, or versioned API server
 
 #### Scenario: Search active product surfaces
 - **WHEN** repository validation inspects non-archived production code, resources, examples, and configuration
-- **THEN** it finds no callable workspace registration/selection path or supported `/api/v1` route
+- **THEN** it finds no callable workspace registration/selection path or versioned API route
 
 ### Requirement: Cleanup preserves production dependencies
 Legacy code MUST be removed only when static reachability and repository-reference evidence show that it is not required by the single-workspace HTTP, WebUI, document application, engineering projection, retrieval, trace, or Context Builder paths. An unresolved candidate MUST remain present until its dependency Gate is resolved.

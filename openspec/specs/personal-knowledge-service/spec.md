@@ -3,7 +3,7 @@
 ## Requirements
 
 ### Requirement: Independent secretary API
-The service SHALL implement contract 1.0 defined in `docs/handoffs/personal-secretary-knowledge-handoff.md` under `/api/v2/secretary`, preserving existing HTTP contracts. Authentication SHALL use independent revocable Bearer credentials with stable subjects, scopes and collection permissions. No endpoint SHALL require a shared disk or MCP.
+The service SHALL implement contract 1.0 defined in `docs/handoffs/personal-secretary-knowledge-handoff.md` under `/api/secretary`, preserving existing HTTP contracts. Authentication SHALL use independent revocable Bearer credentials with stable subjects, scopes and collection permissions. No endpoint SHALL require a shared disk or MCP.
 
 #### Scenario: Unauthorized document
 - WHEN a document is absent or outside the credential's collections

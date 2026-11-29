@@ -4,7 +4,7 @@
 
 ## 1. 一句话介绍
 
-`knowledge-base` 是一个运行在本地、面向单个工程 workspace 的知识服务：它把文档和代码相关信息转成可搜索、可追溯、可组装上下文的知识对象，并通过 WebUI、`/api/v2` 和个人秘书 HTTP API提供给人和 AI 助手。
+`knowledge-base` 是一个运行在本地、面向单个工程 workspace 的知识服务：它把文档和代码相关信息转成可搜索、可追溯、可组装上下文的知识对象，并通过 WebUI、`/api` 和个人秘书 HTTP API提供给人和 AI 助手。
 
 ## 2. 它解决什么问题
 
@@ -47,7 +47,7 @@
 1. 一个 Java 进程拥有一个 workspace，数据不会在多个逻辑 workspace 之间路由。
 2. 用户导入文件或同步目录后，服务解析内容、metadata 和结构，提交 SQLite 业务状态，再更新搜索 projection。
 3. 搜索、对象读取、trace 和 Context Builder 使用已经提交的状态，并返回 provenance/evidence。
-4. 人可以使用 WebUI，系统可以调用 `/api/v2`，个人秘书可以调用版本化 HTTP API。
+4. 人可以使用 WebUI，系统可以调用 `/api`，个人秘书可以调用版本化 HTTP API。
 5. 当源文件变化时再次 sync：未变化文件按 hash 跳过，变化文件生成新状态和 projection，已删除文件从当前状态移除。
 6. 如果 SQLite 已更新但索引发布失败，服务不会假装完全成功；status/readiness 会暴露 projection lag，之后可显式 sync 或 rebuild。
 
@@ -74,8 +74,8 @@ HTTP transport 不直接创建 Store、索引或外部工具；这些资源由�
 
 | 信息变化 | 推荐操作 | 结果 |
 | --- | --- | --- |
-| 目录中新建或修改文件 | 再次执行目录 sync（管理页或 `POST /api/v2/ingest/dir`） | 变化内容进入新业务状态并重新 projection |
-| 只更新一个文件 | 执行文件 ingest（`POST /api/v2/ingest/file`） | 只处理目标文件 |
+| 目录中新建或修改文件 | 再次执行目录 sync（管理页或 `POST /api/ingest/dir`） | 变化内容进入新业务状态并重新 projection |
+| 只更新一个文件 | 执行文件 ingest（`POST /api/ingest/file`） | 只处理目标文件 |
 | 在 WebUI 编辑正文 | 保存文档 | 创建新 revision，保留 Article 身份与人工 metadata |
 | 在 WebUI 修改 title/tags/keywords/summary | 保存 metadata | 不创建内容 revision，但重新 projection 当前文档 |
 | 源目录中删除文件 | 对该目录再次 sync | 当前文档状态与搜索 projection 移除该路径 |
@@ -122,9 +122,9 @@ HTTP transport 不直接创建 Store、索引或外部工具；这些资源由�
 先看：
 
 ```text
-GET /api/v2/health
-GET /api/v2/ready
-GET /api/v2/status
+GET /api/health
+GET /api/ready
+GET /api/status
 ```
 
 处理原则：
@@ -189,7 +189,7 @@ SQLite/Lucene/workspace 保存在本地。若配置远程 LLM provider，则相�
 
 ### Q：如何知道系统是否真的更新完成？
 
-查看更新请求结果以及 `/api/v2/status`。当服务 ready、没有 pending projection、且 business/projection checkpoint 一致时，表示业务状态与搜索 projection 已赶齐。
+查看更新请求结果以及 `/api/status`。当服务 ready、没有 pending projection、且 business/projection checkpoint 一致时，表示业务状态与搜索 projection 已赶齐。
 
 ### Q：备份时能否只复制数据库？
 

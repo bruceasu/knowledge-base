@@ -11,10 +11,9 @@ public final class LlmClientFactory {
   static final String DEFAULT_OLLAMA_MODEL = "qwen3:4b";
   static final String DEFAULT_OPENAI_ENDPOINT = "https://api.openai.com/v1/chat/completions";
   static final String DEFAULT_OPENAI_MODEL = "gpt-4o-mini";
-  static final String DEFAULT_GEMINI_ENDPOINT = "https://generativelanguage.googleapis.com/v1beta";
-  static final String DEFAULT_GEMINI_MODEL = "gemini-2.0-flash";
-  static final String DEFAULT_GROQ_ENDPOINT = "https://api.groq.com/openai/v1/chat/completions";
-  static final String DEFAULT_GROQ_MODEL = "llama-3.1-8b-instant";
+
+  public static final String DEFAULT_DEEPSEEK_ENDPOINT = "https://api.deepseek.com/chat/completions";
+  public static final String DEFAULT_DEEPSEEK_MODEL = "deepseek-flash";
 
   public LlmClient create(LlmProviderSettings settings) {
     List<ModelConfig> models = settings == null ? null : settings.llmModels();
@@ -50,35 +49,7 @@ public final class LlmClientFactory {
               valueOrDefault(settings == null ? null : settings.openAiModel(),
                   valueOrDefault(settings == null ? null : settings.model(),
                       DEFAULT_OPENAI_MODEL))));
-      case "gemini" -> new GeminiLlmClient(
-          valueOrDefault(config.getEndpoint(),
-              valueOrDefault(settings == null ? null : settings.geminiEndpoint(),
-                  DEFAULT_GEMINI_ENDPOINT)),
-          valueOrDefault(config.getApiKey(),
-              valueOrDefault(settings == null ? null : settings.geminiApiKey(), null)),
-          valueOrDefault(config.getModel(),
-              valueOrDefault(settings == null ? null : settings.geminiModel(),
-                  valueOrDefault(settings == null ? null : settings.model(),
-                      DEFAULT_GEMINI_MODEL))));
-      case "groq" -> new GroqLlmClient(
-          valueOrDefault(config.getEndpoint(),
-              valueOrDefault(settings == null ? null : settings.groqEndpoint(),
-                  DEFAULT_GROQ_ENDPOINT)),
-          valueOrDefault(config.getApiKey(),
-              valueOrDefault(settings == null ? null : settings.groqApiKey(), null)),
-          valueOrDefault(config.getModel(),
-              valueOrDefault(settings == null ? null : settings.groqModel(),
-                  valueOrDefault(settings == null ? null : settings.model(),
-                      DEFAULT_GROQ_MODEL))));
-      case "copilot" -> {
-        if (CliLlmClient.isAvailable("copilot")) {
-          yield new CliLlmClient( "copilot", "-p", "{prompt}");
-        } else if (CliLlmClient.isAvailable("gh")) {
-          yield new CliLlmClient("gh", "copilot", "explain", "{prompt}");
-        } else {
-          throw new IllegalArgumentException("GitHub CLI (gh) with copilot extension is not available in PATH.");
-        }
-      }
+      case "deepseek" -> createDeepSeek(config, settings);
       case "codex" -> {
         if (CliLlmClient.isAvailable("codex")) {
           yield new CliLlmClient("codex", "{prompt}");
@@ -102,27 +73,7 @@ public final class LlmClientFactory {
           valueOrDefault(
               settings == null ? null : settings.openAiModel(),
               valueOrDefault(settings == null ? null : settings.model(), DEFAULT_OPENAI_MODEL)));
-      case "gemini" -> new GeminiLlmClient(
-          valueOrDefault(settings == null ? null : settings.geminiEndpoint(), DEFAULT_GEMINI_ENDPOINT),
-          valueOrDefault(settings == null ? null : settings.geminiApiKey(), null),
-          valueOrDefault(
-              settings == null ? null : settings.geminiModel(),
-              valueOrDefault(settings == null ? null : settings.model(), DEFAULT_GEMINI_MODEL)));
-      case "groq" -> new GroqLlmClient(
-          valueOrDefault(settings == null ? null : settings.groqEndpoint(), DEFAULT_GROQ_ENDPOINT),
-          valueOrDefault(settings == null ? null : settings.groqApiKey(), null),
-          valueOrDefault(
-              settings == null ? null : settings.groqModel(),
-              valueOrDefault(settings == null ? null : settings.model(), DEFAULT_GROQ_MODEL)));
-      case "copilot" -> {
-        if (CliLlmClient.isAvailable("copilot")) {
-          yield new CliLlmClient( "copilot", "-sp", "{prompt}");
-        } else if (CliLlmClient.isAvailable("gh")) {
-          yield new CliLlmClient("gh", "copilot", "explain", "{prompt}");
-        } else {
-          throw new IllegalArgumentException("GitHub CLI (gh) with copilot extension is not available in PATH.");
-        }
-      }
+      case "deepseek" -> createDeepSeek(null, settings);
       case "codex" -> {
         if (CliLlmClient.isAvailable("codex")) {
           yield new CliLlmClient("codex", "exec", "{prompt}");
@@ -132,6 +83,16 @@ public final class LlmClientFactory {
       }
       default -> throw new IllegalArgumentException("Unknown LLM provider: " + provider);
     };
+  }
+
+  private LlmClient createDeepSeek(ModelConfig config, LlmProviderSettings settings) {
+    return new OpenAiLlmClient(
+        valueOrDefault(config == null ? null : config.getEndpoint(),
+            valueOrDefault(settings == null ? null : settings.deepSeekEndpoint(), DEFAULT_DEEPSEEK_ENDPOINT)),
+        valueOrDefault(config == null ? null : config.getApiKey(),
+            settings == null ? null : settings.deepSeekApiKey()),
+        valueOrDefault(config == null ? null : config.getModel(),
+            valueOrDefault(settings == null ? null : settings.deepSeekModel(), DEFAULT_DEEPSEEK_MODEL)));
   }
 
   private String normalize(String value) {

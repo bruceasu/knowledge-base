@@ -6,7 +6,7 @@
 
 - 一个进程拥有一个 `workspace_root`。
 - HTTP/WebUI 默认入口是 `me.asu.kb.http.SingleWorkspaceHttpServerMain`。
-- MCP 显式入口已移除；使用 `/api/v2/secretary` 契约。
+- MCP 显式入口已移除；使用 `/api/secretary` 契约。
 - 两个入口各自打开完整 composition，不能同时指向同一个 workspace。
 - SQLite 与 Lucene 构造、生命周期和关闭由 application/runtime 层负责，不属于 transport。
 
@@ -64,12 +64,12 @@ java -jar target/knowledge-base-1.0.0-SNAPSHOT.jar --config config.toml
 
 - WebUI：`http://127.0.0.1:8080/`
 - 管理页：`http://127.0.0.1:8080/webui/manage.html`
-- liveness：`GET /api/v2/health`
-- readiness：`GET /api/v2/ready`
-- status：`GET /api/v2/status`
-- 虚拟项目：`/api/v2/virtual-projects`，包括项目管理、资源引用、显式同步、状态和受路径策略约束的文件操作。
+- liveness：`GET /api/health`
+- readiness：`GET /api/ready`
+- status：`GET /api/status`
+- 虚拟项目：`/api/virtual-projects`，包括项目管理、资源引用、显式同步、状态和受路径策略约束的文件操作。
 
-所有业务 API 都位于 `/api/v2`。不存在 `/api/v1` alias/redirect，也不接受 workspace routing 字段或 header。
+所有业务 API 都位于 `/api`。不存在 `/api/v1` alias/redirect，也不接受 workspace routing 字段或 header。
 
 ## 秘书接入与个人资料收集
 
@@ -86,22 +86,22 @@ MCP 入口已退役。秘书使用 HTTP API 1.0；参见 [接入契约](handoffs
 
 运维探测按 `health → ready → status` 执行：
 
-1. `GET /api/v2/health` 检查进程是否存活。
-2. `GET /api/v2/ready` 检查服务是否可以处理完整请求；非 200 时读取 `GET /api/v2/status`。
+1. `GET /api/health` 检查进程是否存活。
+2. `GET /api/ready` 检查服务是否可以处理完整请求；非 200 时读取 `GET /api/status`。
 3. 在 status 中检查总体状态、组件状态、队列深度、索引 freshness 和有界诊断。health 正常但 ready 失败时，优先检查 workspace 权限、SQLite 打开/恢复情况和 projection/index 状态；不要仅通过重启掩盖持续故障。
 
 维护操作的范围需与故障范围匹配：
 
 - 虚拟项目索引过期：对对应项目执行显式 sync，再读取该项目 status；不要因此重建共享索引。
-- 共享检索投影损坏或需要重建：执行 `POST /api/v2/index/rebuild`，完成后重新检查 ready 和 status。
+- 共享检索投影损坏或需要重建：执行 `POST /api/index/rebuild`，完成后重新检查 ready 和 status。
 - 清理维护数据或 purge 根目录：先确认目标和影响；根目录 detach 保留历史数据，purge 会请求删除关联数据并要求显式确认。
 
 例如检查端点：
 
 ```bash
-curl -i http://127.0.0.1:8080/api/v2/health
-curl -i http://127.0.0.1:8080/api/v2/ready
-curl -s http://127.0.0.1:8080/api/v2/status
+curl -i http://127.0.0.1:8080/api/health
+curl -i http://127.0.0.1:8080/api/ready
+curl -s http://127.0.0.1:8080/api/status
 ```
 
 备份、恢复、升级和回滚步骤见[用户与部署手册](user-guide.zh.md)“备份、恢复、升级与回滚”。任何 workspace 复制或恢复操作都应确保没有其他进程同时打开该目录。

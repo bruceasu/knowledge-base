@@ -25,8 +25,8 @@ llm_provider = "echo"
 Verify and open:
 
 ```bash
-curl http://127.0.0.1:8080/api/v2/health
-curl http://127.0.0.1:8080/api/v2/ready
+curl http://127.0.0.1:8080/api/health
+curl http://127.0.0.1:8080/api/ready
 ```
 
 - WebUI: <http://127.0.0.1:8080/>
@@ -35,10 +35,10 @@ curl http://127.0.0.1:8080/api/v2/ready
 Import a directory and search it through the workspace-free API:
 
 ```bash
-curl -X POST http://127.0.0.1:8080/api/v2/ingest/dir \
+curl -X POST http://127.0.0.1:8080/api/ingest/dir \
   -H 'Content-Type: application/json' \
   -d '{"root":"docs"}'
-curl -G http://127.0.0.1:8080/api/v2/knowledge/search \
+curl -G http://127.0.0.1:8080/api/knowledge/search \
   --data-urlencode 'query=workspace' \
   --data-urlencode 'limit=10'
 ```
@@ -50,7 +50,7 @@ personal collection, backup, upgrade, and troubleshooting.
 ## Runtime boundaries
 
 - One process owns exactly one configured `workspace_root`; never open one workspace from multiple processes.
-- HTTP is available only under `/api/v2`. Legacy `/api/v1`, logical workspace routing, and the old CLI are removed.
+- HTTP is available only under `/api`. Legacy `/api/v1`, logical workspace routing, and the old CLI are removed.
 - The WebUI is bundled in the executable jar.
 - MCP is retired; secretary access uses the authenticated HTTP contract.
 - HTTP binds to loopback. Personal mode requires application credentials plus same-host Caddy/Authelia; TLS terminates at Caddy.

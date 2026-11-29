@@ -8,7 +8,7 @@ The repository MUST provide a canonical quick-start path that states prerequisit
 
 #### Scenario: New user starts the service
 - **WHEN** a user follows the quick-start instructions with a writable workspace root and valid local toolchain
-- **THEN** the documented commands lead to the `/api/v2` service and bundled WebUI and identify how to verify both liveness and readiness
+- **THEN** the documented commands lead to the `/api` service and bundled WebUI and identify how to verify both liveness and readiness
 
 ### Requirement: Deployment boundaries are explicit
 The operations guide MUST document the supported foreground Java process, required filesystem ownership, configuration handling, health probes, graceful shutdown, backup unit, upgrade sequence, and access-boundary assumptions. It MUST NOT present built-in authentication, TLS, remote MCP, clustering, containers, or a particular service manager as supported product behavior unless the repository implements them.
@@ -18,11 +18,11 @@ The operations guide MUST document the supported foreground Java process, requir
 - **THEN** the guide identifies the stable process command, probe endpoints, persistent workspace path, and security responsibilities without inventing deployment topology
 
 ### Requirement: Usage documentation covers supported surfaces
-The guide MUST explain the bundled WebUI, representative workspace-free `/api/v2` operations, and the versioned personal secretary HTTP API. It MUST identify the Caddy/Authelia and service-credential boundaries and MUST NOT advertise `/api/v1`, logical workspace registration/selection, or network MCP.
+The guide MUST explain the bundled WebUI, representative workspace-free `/api` operations, and the personal secretary HTTP API. It MUST identify the Caddy/Authelia and service-credential boundaries and MUST NOT advertise versioned route aliases, logical workspace registration/selection, or network MCP.
 
 #### Scenario: User chooses an interaction surface
 - **WHEN** a user needs browser, HTTP automation, or local agent access
-- **THEN** the guide directs them respectively to WebUI, `/api/v2`, or the secretary HTTP contract with the relevant constraints
+- **THEN** the guide directs them respectively to WebUI, `/api`, or the secretary HTTP contract with the relevant constraints
 
 ### Requirement: Configuration and troubleshooting match production behavior
 The guide MUST list canonical configuration keys and CLI precedence, identify obsolete workspace keys as fatal, explain important workspace data directories, and provide bounded troubleshooting steps for startup, readiness, ports, optional tools, LLM configuration, and workspace state.

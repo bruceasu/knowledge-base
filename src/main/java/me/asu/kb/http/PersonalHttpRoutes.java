@@ -29,20 +29,20 @@ final class PersonalHttpRoutes {
   PersonalHttpRoutes(Application http, SingleWorkspaceApplication application) { this.http = http; this.application = application; }
 
   void register() {
-    add("/api/v2/secretary/capabilities", "GET", Operation.CAPABILITIES, false);
-    add("/api/v2/secretary/search", "POST", Operation.SEARCH, false);
-    add("/api/v2/secretary/documents/{id}", "GET", Operation.READ, false);
-    add("/api/v2/secretary/notes", "POST", Operation.CREATE_NOTE, false);
-    add("/api/v2/secretary/note-creations/{key}", "GET", Operation.CREATION_STATUS, false);
-    add("/api/v2/personal/search", "POST", Operation.SEARCH, true);
-    add("/api/v2/personal/documents", "GET", Operation.RECENT, true);
-    add("/api/v2/personal/documents/{id}", "GET", Operation.BROWSER_READ, true);
-    add("/api/v2/personal/notes", "POST", Operation.CREATE_NOTE, true);
-    add("/api/v2/personal/note-creations/{key}", "GET", Operation.CREATION_STATUS, true);
-    add("/api/v2/personal/imports", "GET", Operation.LIST_IMPORTS, true);
-    add("/api/v2/personal/imports/{id}/retry", "POST", Operation.RETRY_IMPORT, true);
-    http.addRoute("/api/v2/personal/uploads", this::upload, "POST");
-    http.addRoute("/api/v2/personal/documents/{id}/original", this::original, "GET");
+    add("/api/secretary/capabilities", "GET", Operation.CAPABILITIES, false);
+    add("/api/secretary/search", "POST", Operation.SEARCH, false);
+    add("/api/secretary/documents/{id}", "GET", Operation.READ, false);
+    add("/api/secretary/notes", "POST", Operation.CREATE_NOTE, false);
+    add("/api/secretary/note-creations/{key}", "GET", Operation.CREATION_STATUS, false);
+    add("/api/personal/search", "POST", Operation.SEARCH, true);
+    add("/api/personal/documents", "GET", Operation.RECENT, true);
+    add("/api/personal/documents/{id}", "GET", Operation.BROWSER_READ, true);
+    add("/api/personal/notes", "POST", Operation.CREATE_NOTE, true);
+    add("/api/personal/note-creations/{key}", "GET", Operation.CREATION_STATUS, true);
+    add("/api/personal/imports", "GET", Operation.LIST_IMPORTS, true);
+    add("/api/personal/imports/{id}/retry", "POST", Operation.RETRY_IMPORT, true);
+    http.addRoute("/api/personal/uploads", this::upload, "POST");
+    http.addRoute("/api/personal/documents/{id}/original", this::original, "GET");
     http.addRoute("/webui/documents/{id}", this::readingPage, "GET");
   }
 

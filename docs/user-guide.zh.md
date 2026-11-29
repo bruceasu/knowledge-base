@@ -6,7 +6,7 @@
 
 ## 1. 支持范围
 
-- HTTP API 只位于 `/api/v2`；WebUI 随 jar 打包。
+- HTTP API 只位于 `/api`；WebUI 随 jar 打包。
 - MCP 已退役，秘书采用独立凭证接入 HTTP。
 - 同一个 workspace 不能被多个 知识库服务进程同时打开。
 - SQLite、WAL/SHM 和 Lucene 索引必须位于主机本地文件系统。
@@ -100,8 +100,8 @@ java -jar target/knowledge-base-1.0.0-SNAPSHOT.jar --config config.toml
 另开终端：
 
 ```bash
-curl http://127.0.0.1:8080/api/v2/health
-curl http://127.0.0.1:8080/api/v2/ready
+curl http://127.0.0.1:8080/api/health
+curl http://127.0.0.1:8080/api/ready
 ```
 
 - `/health`：进程存活检查。
@@ -114,11 +114,11 @@ curl http://127.0.0.1:8080/api/v2/ready
 管理页可以导入文件或目录。HTTP 示例中的 `root` 是 workspace 内的相对目录；先把待导入内容放入 `workspace_root/docs`，再执行：
 
 ```bash
-curl -X POST http://127.0.0.1:8080/api/v2/ingest/dir \
+curl -X POST http://127.0.0.1:8080/api/ingest/dir \
   -H 'Content-Type: application/json' \
   -d '{"root":"docs"}'
 
-curl -G http://127.0.0.1:8080/api/v2/knowledge/search \
+curl -G http://127.0.0.1:8080/api/knowledge/search \
   --data-urlencode 'query=workspace' \
   --data-urlencode 'limit=10'
 ```
@@ -127,7 +127,7 @@ curl -G http://127.0.0.1:8080/api/v2/knowledge/search \
 
 配置文件是平面 TOML，不支持 `[section]`。若未提供 `--config` 或 `KB_CONFIG`，程序自动读取 `~/.config/knowledge/config.toml`（不存在时继续使用环境变量和程序默认值）。程序同时读取 `~/.config/knowledge/env`，支持 `KEY=VALUE`、`export KEY=VALUE` 和注释，不会执行 shell 命令。
 
-配置优先级从高到低为：CLI 参数 > 系统环境变量 > `~/.config/knowledge/env` > TOML > 程序默认值。配置项环境变量使用 `KB_` 加大写配置键，例如 `KB_PORT`、`KB_WORKSPACE_ROOT`、`KB_LLM_PROVIDER`；`OPENAI_API_KEY`、`GEMINI_API_KEY` 和 `GROQ_API_KEY` 也可直接设置对应密钥。TOML 值支持 `${ENV_NAME}` 展开，优先读取系统环境变量，再读取 `env` 文件中的变量；引用的变量未定义时启动失败。相对 TOML 中的 `workspace_root` 按配置文件所在目录解析；环境变量或 CLI 提供的相对路径按启动进程当前目录解析。CLI 使用 `--kebab-case`，TOML 使用 `snake_case`；`--config` 只能出现一次。
+配置优先级从高到低为：CLI 参数 > 系统环境变量 > `~/.config/knowledge/env` > TOML > 程序默认值。配置项环境变量使用 `KB_` 加大写配置键，例如 `KB_PORT`、`KB_WORKSPACE_ROOT`、`KB_LLM_PROVIDER`；`OPENAI_API_KEY` 和 `DEEPSEEK_API_KEY` 也可直接设置对应密钥。TOML 值支持 `${ENV_NAME}` 展开，优先读取系统环境变量，再读取 `env` 文件中的变量；引用的变量未定义时启动失败。相对 TOML 中的 `workspace_root` 按配置文件所在目录解析；环境变量或 CLI 提供的相对路径按启动进程当前目录解析。CLI 使用 `--kebab-case`，TOML 使用 `snake_case`；`--config` 只能出现一次。
 
 | TOML / CLI | 默认值 | 说明 |
 | --- | --- | --- |
@@ -137,8 +137,9 @@ curl -G http://127.0.0.1:8080/api/v2/knowledge/search \
 | `model` / `--model` | `qwen3:4b` | Ollama 模型 |
 | `ollama_url` / `--ollama-url` | `http://localhost:11434/api/generate` | Ollama endpoint |
 | `openai_url`、`openai_api_key`、`openai_model` | provider 默认值 | OpenAI-compatible 配置 |
-| `gemini_url`、`gemini_api_key`、`gemini_model` | provider 默认值 | Gemini 配置 |
-| `groq_url`、`groq_api_key`、`groq_model` | provider 默认值 | Groq 配置 |
+| `deepseek_url` | `https://api.deepseek.com/chat/completions` | DeepSeek 请求端点 |
+| `deepseek_model` | `deepseek-flash` | DeepSeek 模型 |
+| `deepseek_api_key` | 未设置 | 可通过 `DEEPSEEK_API_KEY` 提供 |
 | `ripgrep_executable` | 未启用 | ripgrep 绝对路径 |
 | `ctags_executable` | 未启用 | Universal Ctags 绝对路径 |
 | `git_executable` | 未启用 | Git 绝对路径 |
@@ -146,6 +147,10 @@ curl -G http://127.0.0.1:8080/api/v2/knowledge/search \
 | `virtual_project_sync_concurrency` / `--virtual-project-sync-concurrency` | `4` | 定时同步并发数，1–32 |
 
 外部工具也可使用对应的 CLI 形式 `--ripgrep-executable`、`--ctags-executable` 和 `--git-executable`；启用时必须提供绝对路径，服务不会从 `PATH` 自动发现。
+
+使用 DeepSeek 时，在 TOML 中设置 `llm_provider = "deepseek"`，再在系统环境或 `~/.config/knowledge/env` 中设置 `DEEPSEEK_API_KEY`。端点和模型可省略，默认值见上表及 [DeepSeek 官方 API 文档](https://api-docs.deepseek.com/api/create-chat-completion/)。
+
+升级时，如果原先选择了 Gemini、Groq 或 Copilot，请将 `llm_provider` 改为 `ollama`、`openai`、`deepseek` 或 `echo`，并清除旧的 `gemini_*`、`groq_*` TOML 项与对应的 `KB_*` 环境变量。
 
 密钥建议通过 `~/.config/knowledge/env` 或系统环境变量提供，不要提交实际密钥。也可在 TOML 中展开：
 
@@ -189,11 +194,11 @@ java -jar /opt/knowledge-base/knowledge-base-1.0.0-SNAPSHOT.jar \
   --config /opt/knowledge-base/config.toml
 ```
 
-进程管理器应负责固定工作目录/服务账号、注入密钥、收集输出、发送正常终止信号，并使用 `/api/v2/health` 和 `/api/v2/ready` 探测。必须阻止两个实例使用同一 workspace。
+进程管理器应负责固定工作目录/服务账号、注入密钥、收集输出、发送正常终止信号，并使用 `/api/health` 和 `/api/ready` 探测。必须阻止两个实例使用同一 workspace。
 
 ### 网络与安全
 
-HTTP 没有内建认证或 TLS，也没有独立 bind-host 配置。不要直接暴露到不可信网络。远程访问应由操作方通过防火墙、受控网络或带认证/TLS 的反向代理保护。代理应保留 `/api/v2` 和 `/webui`，不要创建 `/api/v1` 转发或注入 workspace header。
+HTTP 没有内建认证或 TLS，也没有独立 bind-host 配置。不要直接暴露到不可信网络。远程访问应由操作方通过防火墙、受控网络或带认证/TLS 的反向代理保护。代理应保留 `/api` 和 `/webui`，不要创建 `/api/v1` 转发或注入 workspace header。
 
 ### 停止
 
@@ -221,7 +226,7 @@ HTTP 没有内建认证或 TLS，也没有独立 bind-host 配置。不要直接
 
 虚拟项目资源是本机路径引用；添加或移除引用不会复制、移动或删除源文件。路径策略会拒绝当前服务未获准访问的路径。WebUI 不提供虚拟项目源文件写入/删除入口；文件 API 的边界见下文虚拟项目章节。
 
-所有路由以 `/api/v2` 开头：
+所有路由以 `/api` 开头：
 
 | 功能 | 路由 |
 | --- | --- |
@@ -235,7 +240,7 @@ HTTP 没有内建认证或 TLS，也没有独立 bind-host 配置。不要直接
 | 维护 | `POST /maintenance/cleanup`、`GET /maintenance/events` |
 
 ```bash
-curl -X POST http://127.0.0.1:8080/api/v2/knowledge/context \
+curl -X POST http://127.0.0.1:8080/api/knowledge/context \
   -H 'Content-Type: application/json' \
   -d '{"target":"SingleWorkspaceLauncher","intent":"UNDERSTAND","tokenBudget":1200}'
 ```
@@ -249,16 +254,16 @@ Agent Memory 使用普通的虚拟项目文件，不使用额外的 Memory 数�
 典型流程是：先把项目目录（或单个文件）作为资源引用加入项目，再在该目录范围内写入 Memory 文件。例如：
 
 ```bash
-curl -X POST http://127.0.0.1:8080/api/v2/virtual-projects/{projectId}/resources \
+curl -X POST http://127.0.0.1:8080/api/virtual-projects/{projectId}/resources \
   -H 'Content-Type: application/json' \
   -d '{"kind":"DIRECTORY","sourcePath":"D:/work/my-project"}'
 
-curl -X POST http://127.0.0.1:8080/api/v2/virtual-projects/{projectId}/files \
+curl -X POST http://127.0.0.1:8080/api/virtual-projects/{projectId}/files \
   -H 'Content-Type: application/json' \
   -d '{"sourcePath":"D:/work/my-project/.agent-memory/notes.md","content":"今天确认了同步边界。\n"}'
 ```
 
-文件接口位于 `/api/v2/virtual-projects/{projectId}/files`：
+文件接口位于 `/api/virtual-projects/{projectId}/files`：
 
 - `POST /files` 创建文件；目标已存在时失败。
 - `POST /files/append` 追加 UTF-8 文本。
@@ -271,8 +276,8 @@ curl -X POST http://127.0.0.1:8080/api/v2/virtual-projects/{projectId}/files \
 要让新增或修改的 Memory 文件进入项目派生索引，写操作成功后显式同步项目：
 
 ```bash
-curl -X POST http://127.0.0.1:8080/api/v2/virtual-projects/{projectId}/sync
-curl http://127.0.0.1:8080/api/v2/virtual-projects/{projectId}/status
+curl -X POST http://127.0.0.1:8080/api/virtual-projects/{projectId}/sync
+curl http://127.0.0.1:8080/api/virtual-projects/{projectId}/status
 ```
 
 也可以配置可选的 `virtual_project_sync_interval`，让固定延迟调度器执行相同的同步操作。同步会重新扫描目录引用，发现新增文件并协调已删除或已修改的文件；只有支持的 UTF-8 文本文件会成为可搜索内容。单个文件不可读或不支持时，项目仍会保留可用结果，同时在同步报告和状态中标记部分失败诊断。
@@ -283,20 +288,20 @@ curl http://127.0.0.1:8080/api/v2/virtual-projects/{projectId}/status
 
 项目管理接口如下：
 
-- `GET /api/v2/virtual-projects`：列出项目。
-- `POST /api/v2/virtual-projects`：创建项目，JSON 体使用 `name` 和可选的 `description`。
-- `GET/PATCH/DELETE /api/v2/virtual-projects/{projectId}`：读取、更新或删除项目。
-- `GET /api/v2/virtual-projects/{projectId}/resources`：列出资源引用。
-- `POST /api/v2/virtual-projects/{projectId}/resources`：增加 `FILE` 或 `DIRECTORY` 引用，体例如 `{"kind":"DIRECTORY","sourcePath":"D:/work/my-project"}`。
-- `DELETE /api/v2/virtual-projects/{projectId}/resources/{referenceId}`：移除引用，不删除源文件。
+- `GET /api/virtual-projects`：列出项目。
+- `POST /api/virtual-projects`：创建项目，JSON 体使用 `name` 和可选的 `description`。
+- `GET/PATCH/DELETE /api/virtual-projects/{projectId}`：读取、更新或删除项目。
+- `GET /api/virtual-projects/{projectId}/resources`：列出资源引用。
+- `POST /api/virtual-projects/{projectId}/resources`：增加 `FILE` 或 `DIRECTORY` 引用，体例如 `{"kind":"DIRECTORY","sourcePath":"D:/work/my-project"}`。
+- `DELETE /api/virtual-projects/{projectId}/resources/{referenceId}`：移除引用，不删除源文件。
 
 路径策略在增加引用、扫描、同步、读取和写入前统一检查：`workspace_root` 下的路径默认可用；外部路径默认拒绝；禁止规则优先于允许规则；规则按规范化/真实路径和路径边界匹配，不能通过 `..` 或符号链接绕过。拒绝响应使用不包含本地绝对路径的诊断。当前版本没有可供用户配置的外部路径 allow 开关，因此外部引用不应视为受支持部署能力。策略是启动快照，修改受支持的配置后必须重启服务。
 
 显式同步和状态查询：
 
 ```bash
-curl -X POST http://127.0.0.1:8080/api/v2/virtual-projects/{projectId}/sync
-curl http://127.0.0.1:8080/api/v2/virtual-projects/{projectId}/status
+curl -X POST http://127.0.0.1:8080/api/virtual-projects/{projectId}/sync
+curl http://127.0.0.1:8080/api/virtual-projects/{projectId}/status
 ```
 
 同步会重新展开目录引用，索引支持的 UTF-8 文本/代码文件，并协调新增、修改和删除。状态会返回索引新鲜度、最近同步结果和有界诊断；部分源失败时保留可用结果并标记不完整。可通过 `virtual_project_sync_interval`（`PT1M` 至 `P1D` 的 ISO-8601 fixed delay）和 `virtual_project_sync_concurrency`（1 至 32）启用有界定时同步；同一项目的重叠同步会跳过。
@@ -304,7 +309,7 @@ curl http://127.0.0.1:8080/api/v2/virtual-projects/{projectId}/status
 项目范围搜索在 HTTP 查询中增加可选的 `virtualProjectId`：
 
 ```bash
-curl -G http://127.0.0.1:8080/api/v2/knowledge/search \
+curl -G http://127.0.0.1:8080/api/knowledge/search \
   --data-urlencode 'query=同步边界' \
   --data-urlencode 'virtualProjectId={projectId}' \
   --data-urlencode 'limit=10'
@@ -318,22 +323,22 @@ MCP 入口已退役。秘书使用 HTTP API 1.0；参见 [接入契约](handoffs
 
 ## 9. 日常运维
 
-- liveness：`GET /api/v2/health`
-- readiness：`GET /api/v2/ready`
-- 详细状态：`GET /api/v2/status`
+- liveness：`GET /api/health`
+- readiness：`GET /api/ready`
+- 详细状态：`GET /api/status`
 
 建议按以下顺序检查：先确认 health 可访问，再确认 ready 返回 200；ready 返回 503 时读取 status，查看总体 `state`、`components`、`queueDepth` 和各索引的 `freshness`/诊断。health 成功只表示进程仍在运行，不代表存储、索引或外部模型均可用。
 
-虚拟项目同步可在管理页选中项目并执行，也可调用 `POST /api/v2/virtual-projects/{projectId}/sync`，随后查询 `/status`。项目同步只更新该项目的派生索引；`POST /api/v2/index/rebuild` 重建共享检索投影，二者用途不同。只在共享索引需要修复/重建时使用全局 rebuild。
+虚拟项目同步可在管理页选中项目并执行，也可调用 `POST /api/virtual-projects/{projectId}/sync`，随后查询 `/status`。项目同步只更新该项目的派生索引；`POST /api/index/rebuild` 重建共享检索投影，二者用途不同。只在共享索引需要修复/重建时使用全局 rebuild。
 
 重建索引：
 
 ```bash
-curl -X POST http://127.0.0.1:8080/api/v2/index/rebuild \
+curl -X POST http://127.0.0.1:8080/api/index/rebuild \
   -H 'Content-Type: application/json' -d '{}'
 ```
 
-SQLite 是业务状态权威，Lucene 可重建。维护清理使用 `POST /api/v2/maintenance/cleanup`；根目录移除默认用 detach，purge 必须明确确认。
+SQLite 是业务状态权威，Lucene 可重建。维护清理使用 `POST /api/maintenance/cleanup`；根目录移除默认用 detach，purge 必须明确确认。
 
 ## 10. 备份、恢复、升级与回滚
 

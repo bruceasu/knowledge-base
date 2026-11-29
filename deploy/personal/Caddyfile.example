@@ -4,11 +4,11 @@
 {$KB_DOMAIN} {
     @secretaryRead {
         method GET
-        path_regexp secretaryRead ^/api/v2/secretary/(capabilities|documents/[A-Za-z0-9_-]+|note-creations/[A-Za-z0-9_-]+)$
+        path_regexp secretaryRead ^/api/secretary/(capabilities|documents/[A-Za-z0-9_-]+|note-creations/[A-Za-z0-9_-]+)$
     }
     @secretaryWrite {
         method POST
-        path /api/v2/secretary/search /api/v2/secretary/notes
+        path /api/secretary/search /api/secretary/notes
     }
     handle @secretaryRead {
         reverse_proxy 127.0.0.1:8080 {

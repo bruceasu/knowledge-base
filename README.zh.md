@@ -35,8 +35,8 @@ java -jar target/knowledge-base-1.0.0-SNAPSHOT.jar --config config.toml
 验证并打开界面：
 
 ```bash
-curl http://127.0.0.1:8080/api/v2/health
-curl http://127.0.0.1:8080/api/v2/ready
+curl http://127.0.0.1:8080/api/health
+curl http://127.0.0.1:8080/api/ready
 ```
 
 - 使用页：<http://127.0.0.1:8080/>
@@ -45,10 +45,10 @@ curl http://127.0.0.1:8080/api/v2/ready
 首次导入与搜索（`root` 必须位于配置的 `workspace_root` 内）：
 
 ```bash
-curl -X POST http://127.0.0.1:8080/api/v2/ingest/dir \
+curl -X POST http://127.0.0.1:8080/api/ingest/dir \
   -H 'Content-Type: application/json' \
   -d '{"root":"docs"}'
-curl -G http://127.0.0.1:8080/api/v2/knowledge/search \
+curl -G http://127.0.0.1:8080/api/knowledge/search \
   --data-urlencode 'query=workspace' \
   --data-urlencode 'limit=10'
 ```
@@ -71,7 +71,7 @@ PowerShell 脚本：`scripts\start-maven.ps1`、`scripts\package-with-jre.ps1`�
 ## 核心约束
 
 - 一个进程只拥有一个 `workspace_root`，同一目录不能被多个进程同时打开。
-- API 只提供 `/api/v2`；旧 `/api/v1`、逻辑 workspace 路由和旧 CLI 已移除。
+- API 只提供 `/api`；旧 `/api/v1`、逻辑 workspace 路由和旧 CLI 已移除。
 - WebUI 随 jar 打包，不需要独立前端部署。
 - MCP 已退役，秘书通过认证的 HTTP 契约接入。
 - HTTP 没有内建认证或 TLS，不要直接暴露到不可信网络。

@@ -68,7 +68,7 @@ final class PersonalAccessGate implements HTTPServer.RequestGate {
           return deny(response, 403, "FORBIDDEN");
         }
       }
-      if (path.startsWith("/api/v2/personal/")
+      if (path.startsWith("/api/personal/")
           || Set.of("GET", "HEAD", "OPTIONS").contains(request.getMethod())) {
         request.useRawBody();
       } else if (!Set.of("GET", "HEAD", "OPTIONS").contains(request.getMethod())) {
@@ -83,11 +83,11 @@ final class PersonalAccessGate implements HTTPServer.RequestGate {
   }
 
   static boolean secretaryRoute(String path, String method) {
-    return (method.equals("GET") && (path.equals("/api/v2/secretary/capabilities")
-        || path.matches("/api/v2/secretary/documents/[A-Za-z0-9_-]+")
-        || path.matches("/api/v2/secretary/note-creations/[A-Za-z0-9_-]+")))
-        || (method.equals("POST") && (path.equals("/api/v2/secretary/search")
-        || path.equals("/api/v2/secretary/notes")));
+    return (method.equals("GET") && (path.equals("/api/secretary/capabilities")
+        || path.matches("/api/secretary/documents/[A-Za-z0-9_-]+")
+        || path.matches("/api/secretary/note-creations/[A-Za-z0-9_-]+")))
+        || (method.equals("POST") && (path.equals("/api/secretary/search")
+        || path.equals("/api/secretary/notes")));
   }
 
   static Credential principal(Request request) {
