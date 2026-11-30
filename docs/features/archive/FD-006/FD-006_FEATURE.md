@@ -31,12 +31,16 @@ Lucene 在截取结果前排除停用的根目录，返回结果时继续核对�
 
 ## Verification
 
-量度及实际命令见[验证记录](reports/FD-006-implementation.md)。工作区检查清单见 [OpenSpec](../../../openspec/changes/FD-006/tasks.md)。
+量度及实际命令见[验证记录](reports/FD-006-implementation.md)。工作区检查清单见 [OpenSpec](../../../../openspec/changes/archive/2026-11-30-FD-006/tasks.md)。
+
+2026-11-30 独立静态覆核通过，事件为 `FD-006-000004-verification-passed`。[独立覆核记录](reviews/FD-006-review-r1.md)
 
 ## TODO
 
-本地实现已完成，本分支改动待独立复核。合并和归档单独跟踪。
+本地实现和独立覆核均已完成。已合并至本地 main（a9947a1）并归档。
 
 ## Sources
 
-- [个人秘书读取契约](../../handoffs/personal-secretary-knowledge-handoff.md)
+- [个人秘书读取契约](../../../handoffs/personal-secretary-knowledge-handoff.md)
+
+**Completed:** 2026-11-30

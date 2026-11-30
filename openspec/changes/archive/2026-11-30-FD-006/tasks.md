@@ -9,4 +9,4 @@
 
 ## Verification
 
-Windows 实测、离线回归命令和边界见[实现报告](../../../docs/features/FD-006/reports/FD-006-implementation.md)。
+Windows 实测、离线回归命令和边界见[实现报告](../../../../docs/features/archive/FD-006/reports/FD-006-implementation.md)。
