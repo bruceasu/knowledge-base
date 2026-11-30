@@ -171,3 +171,11 @@ a workspace selector.
 - **WHEN** the service workspace has no matching document
 - **THEN** the UI presents an empty state without retaining the previously selected document for editing
 
+### Requirement: File answer sources respect root visibility before truncation
+
+The document index MUST exclude inactive roots before applying the requested source limit.
+
+#### Scenario: The previous highest-ranked source is detached
+
+- **WHEN** two roots match a question and the operator detaches the root of the previous first result
+- **THEN** an ask request with topK=1 returns the matching source from the remaining active root

@@ -114,8 +114,27 @@ function renderStatus(status) {
   $("serviceStatus").innerHTML = items.map(([label, value]) => `<div><span class="meta-label">${escapeHtml(label)}</span><strong class="meta-value">${escapeHtml(value)}</strong></div>`).join("");
 }
 async function refresh({ roots = true } = {}) { const request = ++requests.refresh; const status = await requestJson(api.status); if (request !== requests.refresh) return; renderStatus(status); if (roots) await refreshRoots(); if (request !== requests.refresh) return; await refreshDocuments(); if (request !== requests.refresh) return; await refreshProjects(); }
-async function ingestFile() { const file = $("filePathInput").value.trim(); if (!file) throw new Error("请输入服务器本地文件路径。"); await requestJson(`${api.ingestFile}?file=${encodeURIComponent(file)}`, { method: "POST" }); $("filePathInput").value = ""; await refresh(); feedback(`已导入 ${file}。`); }
-async function syncDirectory() { const root = $("rootInput").value.trim(); if (!root) throw new Error("请输入服务器本地目录路径。"); await requestJson(`${api.ingestDir}?root=${encodeURIComponent(root)}`, { method: "POST" }); await refresh(); feedback(`已同步 ${root}。`); }
+async function ingestFile() {
+  const file = $("filePathInput").value.trim();
+  $("askImportedLink").hidden = true;
+  if (!file) throw new Error("请输入服务器本地文件路径。");
+  await requestJson(api.ingestFile, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ path: file }) });
+  $("filePathInput").value = "";
+  await showImportResult(`已导入 ${file}。`);
+}
+async function syncDirectory() {
+  const root = $("rootInput").value.trim();
+  $("askImportedLink").hidden = true;
+  if (!root) throw new Error("请输入服务器本地目录路径。");
+  await requestJson(api.ingestDir, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ root }) });
+  await showImportResult(`已同步 ${root}。`);
+}
+async function showImportResult(message) {
+  $("askImportedLink").hidden = false;
+  feedback(message);
+  try { await refresh(); }
+  catch (error) { feedback(`${message} 状态刷新失败：${error.message}`, true); }
+}
 async function rebuildIndex() { if (!confirm("重建当前服务的检索索引？现有内容不会被删除。")) return; feedback("正在重建索引…"); await requestJson(api.rebuild, { method: "POST" }); await refresh(); feedback("索引已重建。"); }
 
 function rootPath(root) { return typeof root === "string" ? root : root.path || root.root || root.toString(); }

@@ -223,13 +223,13 @@ function setMode(mode, persist = true) {
   const isSearch = mode === "search";
   dom.searchModeBtn.classList.toggle("active", isSearch);
   dom.askModeBtn.classList.toggle("active", !isSearch);
-  dom.promptLabel.textContent = isSearch ? "Query" : "Question";
-  dom.promptInput.placeholder = isSearch ? "Type a search query" : "Type a question";
-  dom.primaryActionBtn.textContent = isSearch ? "Search" : "Ask";
+  dom.promptLabel.textContent = isSearch ? "工程知识检索词" : "文件问题";
+  dom.promptInput.placeholder = isSearch ? "输入工程对象名称或标识" : "输入问题或文件中的关键词";
+  dom.primaryActionBtn.textContent = isSearch ? "开始检索" : "向文件提问";
   for (const panel of document.querySelectorAll("[data-mode-panel]")) {
     panel.hidden = panel.getAttribute("data-mode-panel") !== mode;
   }
-  dom.modeDetail.textContent = isSearch ? "Search" : "Ask";
+  dom.modeDetail.textContent = isSearch ? "工程知识检索" : "文件问答";
   const session = activeSession();
   if (session) {
     session.mode = mode;
@@ -569,11 +569,14 @@ async function searchCurrent() {
   dom.promptInput.value = "";
 }
 
+let initialSessionRefresh;
+
 async function askCurrent() {
   const question = dom.promptInput.value.trim();
   if (!question) {
     throw new Error("Please enter a question.");
   }
+  if (initialSessionRefresh) await initialSessionRefresh;
   const topK = Number(dom.topKInput.value || "5");
   const sessionId = state.activeSessionId;
   const request = ++state.requests.prompt;
@@ -893,11 +896,17 @@ function init() {
   state.mode = localStorage.getItem(storageKeys.mode) || state.mode;
   state.sidebarOpen = localStorage.getItem(storageKeys.sidebarOpen) === "1";
   ensureActiveSession();
+  if (new URLSearchParams(window.location.search).get("mode") === "ask") {
+    setMode("ask");
+    dom.promptInput.focus();
+  }
   bindEvents();
   setSidebarOpen(state.sidebarOpen, false);
   setMode(state.mode, false);
   renderAll();
-  refreshSessionsFromServerAndRender().catch((err) => pushActivity(`Failed to load sessions: ${err.message}`, "error"));
+  initialSessionRefresh = refreshSessionsFromServerAndRender();
+  initialSessionRefresh.catch((err) => pushActivity(`Failed to load sessions: ${err.message}`, "error"))
+    .finally(() => { initialSessionRefresh = null; });
   checkHealth();
   setInterval(checkHealth, 10000);
 }

@@ -30,6 +30,18 @@ class SingleWorkspaceWebUiContractTest {
     assertFalse(Files.exists(bundled.resolve("workspace.js")));
   }
 
+  @Test
+  void importActionOpensDocumentQuestions() throws IOException {
+    String management = Files.readString(Path.of("webui/manage.html"));
+    assertTrue(management.contains("href=\"./index.html?mode=ask\" hidden>查询刚导入的文件</a>"));
+    String home = Files.readString(Path.of("webui/index.html"));
+    assertTrue(home.contains(">工程知识检索</button>"));
+    assertTrue(home.contains(">文件问答</button>"));
+    String script = Files.readString(Path.of("webui/manage.js"));
+    assertTrue(script.contains("JSON.stringify({ path: file })"));
+    assertTrue(script.contains("JSON.stringify({ root })"));
+  }
+
   private static List<String> assetNames(Path root) throws IOException {
     try (var paths = Files.walk(root)) {
       return paths.filter(Files::isRegularFile)

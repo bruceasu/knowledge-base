@@ -21,6 +21,12 @@ TBD - created by archiving change webui-editorial-redesign. Update Purpose after
 
 系统 SHALL 为管理页提供与使用页一致的视觉体系，并将运行状态、工作区登记/修复/移除、内容维护（服务器路径导入、上传文件、同步目录）、索引重建和根目录管理呈现为清晰、独立的操作分区。页面 SHALL 复用既有 HTTP API，且不得改变其后端行为。
 
+#### Scenario: 导入后向文件提问
+
+- **WHEN** 单文件导入或目录同步成功
+- **THEN** 管理页提供进入「文件问答」的链接，使用页优先打开该模式，并将「工程知识检索」作为独立选项
+- **AND** 用户提交正文关键词后可以查看回答所引用的文件路径和片段
+
 #### Scenario: 用户在管理页维护内容
 
 - **WHEN** 用户选择工作区并上传文件或同步目录
@@ -68,4 +74,3 @@ TBD - created by archiving change webui-editorial-redesign. Update Purpose after
 
 - **WHEN** 运行 WebUI 资源契约测试
 - **THEN** `webui/` 和 `src/main/resources/webui/` 中所有文件的相对路径和字节内容均相同，包括子目录和个人页资源
-

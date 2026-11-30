@@ -30,6 +30,12 @@ The service SHALL support Markdown, text, HTML, ZIP resource bundles, text PDF a
 - WHEN an expanded archive exceeds any approved bound
 - THEN extraction fails with a bounded diagnostic while preserving the original archive.
 
+#### Scenario: Search during original-file extraction
+
+- WHEN a queued upload is extracting text from an immutable original
+- THEN a secretary search can run during extraction
+- AND interrupted extraction remains recoverable, and a deleted document cannot be recreated by stale work
+
 ### Requirement: Protected remote access
 Browser pages, APIs, previews and attachments SHALL require Caddy/Authelia authentication, with application write-origin/CSRF checks. Only exact secretary API routes SHALL bypass browser login, and they SHALL still verify service credentials. Backend listeners SHALL not be remotely reachable around the proxy. Authentication outages SHALL fail closed.
 

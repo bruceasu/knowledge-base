@@ -1428,6 +1428,7 @@ class OkJsonParser {
             nret = tokenJsonWord(jsonCharArray);
             if (nret == OKJSON_ERROR_END_OF_BUFFER) break;
             if (nret != 0) return nret;
+            if (list.isEmpty() && tokenType == TokenType.TOKEN_TYPE_RIGHT_BRACKET) return 0;
 
             if (tokenType == TokenType.TOKEN_TYPE_LEFT_BRACE) {
                 // 子对象

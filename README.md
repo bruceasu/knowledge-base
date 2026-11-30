@@ -43,7 +43,7 @@ curl -fsS -X POST http://127.0.0.1:8080/api/ask \
   -H 'Content-Type: application/json' -d '{"question":"kbquartzfox","topK":1}'
 ```
 
-In the second response, `sources[0].path` should end with `first-import.md` and its `snippet` should contain `kbquartzfox`. The echo provider runs locally. For imported files, `/api/ask` searches the document index. The WebUI uses `/api/knowledge/search` for engineering knowledge objects.
+In the second response, `sources[0].path` should end with `first-import.md` and its `snippet` should contain `kbquartzfox`. The echo provider runs locally. For imported files, `/api/ask` searches the document index. The WebUI uses `/api/knowledge/search` for engineering knowledge objects. On the management page, importing a file or syncing a directory reveals a link to file Q&A. Enter a term from the file to see its cited source.
 
 The ingestion path must be inside the configured workspace. The [Chinese user
 and deployment guide](docs/user-guide.zh.md) covers configuration, daily usage,

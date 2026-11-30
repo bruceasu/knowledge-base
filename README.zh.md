@@ -55,6 +55,8 @@ $result.sources | Select-Object path, snippet
 
 输出应有一行，路径以 `first-import.md` 结尾，摘要含有 `kbquartzfox`。此流程使用文档问答接口搜索已导入的正文。`/api/knowledge/search` 用于检索工程知识对象。
 
+也可以在管理页导入文件或同步目录，再点击「查询刚导入的文件」。输入正文关键词后，「文件问答」会列出匹配的来源。
+
 完整步骤、Linux/Windows 部署、配置、API、个人资料收集、备份升级与排障见 [用户与部署手册](docs/user-guide.zh.md)。
 
 ## 启动与打包脚本

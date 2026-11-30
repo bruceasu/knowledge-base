@@ -25,6 +25,7 @@ final class PersonalReadService {
   private final PersonalCatalog catalog;
   private final LuceneSearchIndex index;
   private final String origin;
+  private final ManagedTextPages managedPages = new ManagedTextPages();
   PersonalReadService(KnowledgeBase kb, KnowledgeRepository repository, PersonalCatalog catalog,
       LuceneSearchIndex index, String origin) {
     this.kb = kb; this.repository = repository; this.catalog = catalog; this.index = index; this.origin = origin;
@@ -146,30 +147,45 @@ final class PersonalReadService {
     int offset = request.containsKey("cursor") ? offset(text(request, "cursor", 1, 2048), caller, id, revision) : 0;
     long internal = ((Number) row.get("document_id")).longValue();
     var document = repository.findDocumentById(internal).orElseThrow(() -> new Failure(404, "NOT_FOUND"));
-    if (Files.size(Path.of(document.path())) > 100_000_000) throw new Failure(422, "UNSUPPORTED_CONTENT");
+    var path = Path.of(document.path());
+    ManagedTextPages.Page page;
+    if ("note".equals(row.get("source_kind")) || "import".equals(row.get("source_kind"))) {
+      try {
+        page = managedPages.read(path, document.hash(), offset, maximum);
+      } catch (java.nio.charset.CharacterCodingException legacyEncoding) {
+        page = decodedPage(path, document.hash(), offset, maximum);
+      }
+    } else {
+      page = decodedPage(path, document.hash(), offset, maximum);
+    }
+    result.put("content", page.content());
+    result.put("contentFormat", "markdown".equals(row.get("format")) ? "markdown" : "text");
+    result.put("location", location());
+    boolean truncated = page.truncated();
+    result.put("truncated", truncated);
+    result.put("nextCursor", truncated ? cursor(caller, id, revision, offset + maximum) : null);
+    result.put("diagnostics", List.of());
+    return result;
+  }
+
+  private ManagedTextPages.Page decodedPage(Path path, String hash, int offset, int maximum) throws Exception {
+    if (Files.size(path) > ManagedTextPages.MAX_BYTES) throw new Failure(422, "UNSUPPORTED_CONTENT");
     byte[] snapshot;
-    try (var input = Files.newInputStream(Path.of(document.path()))) {
+    try (var input = Files.newInputStream(path)) {
       var output = new java.io.ByteArrayOutputStream();
       byte[] buffer = new byte[8192];
       for (int n; (n = input.read(buffer)) != -1;) {
         interrupted();
-        if ((long) output.size() + n > 100_000_000) throw new Failure(422, "UNSUPPORTED_CONTENT");
+        if ((long) output.size() + n > ManagedTextPages.MAX_BYTES) throw new Failure(422, "UNSUPPORTED_CONTENT");
         output.write(buffer, 0, n);
       }
       snapshot = output.toByteArray();
     }
     var digest = java.security.MessageDigest.getInstance("SHA-256").digest(snapshot);
-    if (!java.util.HexFormat.of().formatHex(digest).equals(document.hash())) throw new Failure(409, "REVISION_CHANGED");
+    if (!java.util.HexFormat.of().formatHex(digest).equals(hash)) throw new Failure(409, "REVISION_CHANGED");
     String content = kb.decode(snapshot);
     int count = content.codePointCount(0, content.length());
-    result.put("content", slice(content, offset, maximum));
-    result.put("contentFormat", "markdown".equals(row.get("format")) ? "markdown" : "text");
-    result.put("location", location());
-    boolean truncated = offset + maximum < count;
-    result.put("truncated", truncated);
-    result.put("nextCursor", truncated ? cursor(caller, id, revision, offset + maximum) : null);
-    result.put("diagnostics", List.of());
-    return result;
+    return new ManagedTextPages.Page(slice(content, offset, maximum), offset + maximum < count);
   }
 
   private String cursor(Caller caller, String id, String revision, int offset) throws Exception {

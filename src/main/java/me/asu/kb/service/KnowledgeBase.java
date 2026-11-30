@@ -641,7 +641,10 @@ public final class KnowledgeBase implements AutoCloseable {
 
   public List<SearchHit> search(String query, int limit, String pathPrefix, List<String> tagFilters)
       throws Exception {
-    List<SearchHit> hits = index.search(query, limit, pathPrefix, normalizeTagFilters(tagFilters));
+    var inactiveRoots = repository.findRoots().stream()
+        .filter(root -> !"active".equals(root.lifecycle())).map(KnowledgeRepository.RootRow::path).toList();
+    List<SearchHit> hits = index.searchActiveRoots(query, limit, pathPrefix,
+        normalizeTagFilters(tagFilters), inactiveRoots);
     Map<Long, List<String>> tagsByDocumentId = new LinkedHashMap<>();
     List<SearchHit> enriched = new ArrayList<>();
     for (SearchHit hit : hits) {

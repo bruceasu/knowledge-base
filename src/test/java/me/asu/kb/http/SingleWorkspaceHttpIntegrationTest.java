@@ -187,6 +187,38 @@ class SingleWorkspaceHttpIntegrationTest {
   }
 
   @Test
+  void askWithOneSourceSkipsThePreviousWinnerAfterDetach() throws Exception {
+    Path root = tempDirectory.resolve("ranked-workspace");
+    int port = freePort();
+    try (var app = new SingleWorkspaceHttpApp(openProductionService(root), port)) {
+      app.start();
+      var client = HttpClient.newHttpClient();
+      waitForHealth(client, port);
+      for (String name : List.of("manual", "notes")) {
+        Path file = Files.createDirectories(root.resolve(name)).resolve(name + ".md");
+        Files.writeString(file, "# " + name + "\n\nThe marker is rankquartz.\n");
+        var imported = postJson(client, port, "/api/ingest/file", Map.of("path", name + "/" + name + ".md"));
+        assertEquals(200, imported.statusCode(), imported.body());
+      }
+      Path winner = firstAskSource(client, port);
+      Path firstRoot = winner.getParent();
+      var detached = postJson(client, port, "/api/roots/remove", Map.of("root", firstRoot.toString(), "mode", "detach"));
+      assertEquals(200, detached.statusCode(), detached.body());
+      String remaining = firstRoot.endsWith("manual") ? "notes" : "manual";
+      assertTrue(firstAskSource(client, port).endsWith(Path.of(remaining, remaining + ".md")));
+    }
+  }
+
+  private Path firstAskSource(HttpClient client, int port) throws Exception {
+    var answer = postJson(client, port, "/api/ask", Map.of("question", "rankquartz", "topK", 1));
+    assertEquals(200, answer.statusCode(), answer.body());
+    var body = OKJSON.toJson(answer.body(), Map.class, OKJSON.OPTIONS_DIRECT_ACCESS_PROPERTY_ENABLE);
+    var sources = (List<?>) body.get("sources");
+    assertEquals(1, sources.size(), answer.body());
+    return Path.of((String) ((Map<?, ?>) sources.get(0)).get("path"));
+  }
+
+  @Test
   void documentRoutesPreserveEditingConflictHistoryAndBoundedListing() throws Exception {
     Path root = tempDirectory.resolve("document-workspace");
     SingleWorkspaceKnowledgeService service = openProductionService(root);

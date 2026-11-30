@@ -27,6 +27,8 @@ import org.apache.lucene.search.IndexSearcher;
 import org.apache.lucene.search.Query;
 import org.apache.lucene.search.ScoreDoc;
 import org.apache.lucene.search.TopDocs;
+import org.apache.lucene.search.TermInSetQuery;
+import org.apache.lucene.util.BytesRef;
 import org.apache.lucene.index.Term;
 import org.apache.lucene.store.Directory;
 import org.apache.lucene.store.FSDirectory;
@@ -126,6 +128,20 @@ final class LuceneSearchIndex implements Closeable {
 
   List<SearchHit> search(String queryText, int limit, String pathPrefix, List<String> tagFilters,
       java.util.Set<Long> allowedDocuments) throws Exception {
+    Query allowed = allowedDocuments == null ? null : new TermInSetQuery(
+        "document_id", allowedDocuments.stream().map(id -> new BytesRef(id.toString())).toList());
+    return search(queryText, limit, pathPrefix, tagFilters, allowed, BooleanClause.Occur.FILTER);
+  }
+
+  List<SearchHit> searchActiveRoots(String queryText, int limit, String pathPrefix, List<String> tagFilters,
+      List<String> inactiveRoots) throws Exception {
+    Query excluded = inactiveRoots.isEmpty() ? null : new TermInSetQuery(
+        "root_path", inactiveRoots.stream().map(BytesRef::new).toList());
+    return search(queryText, limit, pathPrefix, tagFilters, excluded, BooleanClause.Occur.MUST_NOT);
+  }
+
+  private List<SearchHit> search(String queryText, int limit, String pathPrefix, List<String> tagFilters,
+      Query scope, BooleanClause.Occur occur) throws Exception {
     DirectoryReader reader = acquireCommittedReader();
     if (reader == null) {
       return List.of();
@@ -134,12 +150,10 @@ final class LuceneSearchIndex implements Closeable {
       searchHook.afterReaderAcquired();
       IndexSearcher searcher = new IndexSearcher(reader);
       Query query = buildQuery(queryText, pathPrefix, tagFilters);
-      if (allowedDocuments != null) {
-        var terms = allowedDocuments.stream().map(id -> new org.apache.lucene.util.BytesRef(id.toString())).toList();
-        query = new org.apache.lucene.search.BooleanQuery.Builder()
-            .add(query, org.apache.lucene.search.BooleanClause.Occur.MUST)
-            .add(new org.apache.lucene.search.TermInSetQuery("document_id", terms), org.apache.lucene.search.BooleanClause.Occur.FILTER)
-            .build();
+      if (scope != null) {
+        query = new BooleanQuery.Builder()
+            .add(query, BooleanClause.Occur.MUST)
+            .add(scope, occur).build();
       }
       TopDocs topDocs = searcher.search(query, limit);
       List<SearchHit> hits = new ArrayList<>();

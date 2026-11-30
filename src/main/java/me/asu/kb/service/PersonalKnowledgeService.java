@@ -93,7 +93,10 @@ final class PersonalKnowledgeService implements PersonalKnowledgeApplication {
           if (!caller.subject().equals("browser")) throw new Failure(403, "FORBIDDEN");
           fields(request, "id"); String id = text(request, "id", 1, 100);
           queueCapacity();
-          int changed = catalog.update("UPDATE personal_imports SET state='pending',error_code=NULL WHERE id=? AND state IN ('failed','unsupported','partial')", id);
+          int changed = catalog.update("""
+              UPDATE personal_imports SET state='pending',error_code=NULL,updated_at=?
+              WHERE id=? AND state IN ('failed','unsupported','partial')
+              """, Instant.now().toString(), id);
           if (changed == 0) throw new Failure(409, "INVALID_STATE");
           yield new Result(202, Map.of("id", id, "state", "pending"));
         }
@@ -239,17 +242,50 @@ final class PersonalKnowledgeService implements PersonalKnowledgeApplication {
   }
 
   private void processOne() {
-    synchronized (kb) {
-      if (closed) return;
-      try {
+    try {
+      Map<String, Object> task;
+      synchronized (kb) {
+        if (closed) return;
         var notes = catalog.query("SELECT * FROM personal_operations WHERE state='pending' ORDER BY created_at LIMIT 1");
         if (!notes.isEmpty()) { saveNote(notes.get(0)); return; }
         var imports = catalog.query("SELECT * FROM personal_imports WHERE state='pending' ORDER BY created_at LIMIT 1");
-        if (!imports.isEmpty()) importFile(imports.get(0));
-      } catch (Exception failure) {
-        // Leave durable pending state for the next recovery attempt; never print private content.
-        System.err.println("personal worker could not update durable state");
+        if (imports.isEmpty()) return;
+        task = imports.get(0);
       }
+      // Only this single worker consumes pending imports. Originals have a unique, immutable path.
+      Extraction extraction = extract(task);
+      synchronized (kb) {
+        if (closed) return; // Keep pending so the next service instance can resume.
+        var current = catalog.query("""
+            SELECT p.deleted FROM personal_imports i
+            JOIN personal_documents p ON p.id=i.document_id
+            WHERE i.id=? AND i.document_id=? AND i.state='pending' AND i.updated_at=?
+            """, task.get("id"), task.get("document_id"), task.get("updated_at"));
+        if (current.isEmpty()) return;
+        if (((Number) current.get(0).get("deleted")).intValue() != 0) {
+          finishImport(task, "failed", "DOCUMENT_DELETED");
+          return;
+        }
+        importFile(task, extraction);
+      }
+    } catch (Exception failure) {
+      // Leave durable pending state for the next recovery attempt; never print private content.
+      System.err.println("personal worker could not update durable state");
+    }
+  }
+
+  private record Extraction(String text, List<String> diagnostics, String error) {}
+
+  private Extraction extract(Map<String, Object> task) {
+    try {
+      var extractor = new PersonalTextExtractor();
+      Path original = managed((String) task.get("original_path"));
+      String filename = (String) task.get("original_name");
+      return new Extraction(extractor.extract(original, filename), extractor.diagnostics(original, filename), null);
+    } catch (PersonalTextExtractor.UnsupportedFormat unsupported) {
+      return new Extraction(null, List.of(), "UNSUPPORTED_CONTENT");
+    } catch (Exception failure) {
+      return new Extraction(null, List.of(), "EXTRACTION_FAILED");
     }
   }
 
@@ -289,13 +325,16 @@ final class PersonalKnowledgeService implements PersonalKnowledgeApplication {
     }
   }
 
-  private void importFile(Map<String, Object> task) throws Exception {
+  private void importFile(Map<String, Object> task, Extraction extraction) throws Exception {
+    if (extraction.error() != null) {
+      String state = "UNSUPPORTED_CONTENT".equals(extraction.error()) ? "unsupported" : "failed";
+      finishImport(task, state, extraction.error());
+      return;
+    }
     String doc = (String) task.get("document_id"), state = "ready", error = null;
     try {
-      if (!catalog.query("SELECT id FROM personal_documents WHERE id=? AND deleted=1", doc).isEmpty()) throw new Failure(404, "NOT_FOUND");
-      Path original = managed((String) task.get("original_path"));
-      String content = new PersonalTextExtractor().extract(original, (String) task.get("original_name"));
-      var diagnostics = new PersonalTextExtractor().diagnostics(original, (String) task.get("original_name"));
+      String content = extraction.text();
+      var diagnostics = extraction.diagnostics();
       catalog.update("UPDATE personal_imports SET result_json=? WHERE id=?", json(Map.of("diagnostics", diagnostics)), task.get("id"));
       if (!diagnostics.isEmpty()) { state = "partial"; error = "PARTIAL_CONTENT"; }
       Path textFile = root.resolve("text/" + doc + ".txt");
@@ -308,9 +347,14 @@ final class PersonalKnowledgeService implements PersonalKnowledgeApplication {
         internal = persisted.get().id(); state = "partial"; error = "PARTIAL_INDEX";
       }
       catalog.update("UPDATE personal_documents SET document_id=?,extraction_state='ready',updated_at=? WHERE id=?", internal, Instant.now().toString(), doc);
-    } catch (PersonalTextExtractor.UnsupportedFormat unsupported) { state = "unsupported"; error = "UNSUPPORTED_CONTENT"; }
-    catch (Exception failure) { state = "failed"; error = "EXTRACTION_FAILED"; }
-    if (state.equals("failed") || state.equals("unsupported")) catalog.update("UPDATE personal_documents SET extraction_state=? WHERE id=?", state, doc);
+    } catch (Exception failure) { state = "failed"; error = "EXTRACTION_FAILED"; }
+    finishImport(task, state, error);
+  }
+
+  private void finishImport(Map<String, Object> task, String state, String error) throws Exception {
+    if (state.equals("failed") || state.equals("unsupported")) {
+      catalog.update("UPDATE personal_documents SET extraction_state=? WHERE id=? AND deleted=0", state, task.get("document_id"));
+    }
     catalog.update("UPDATE personal_imports SET state=?,error_code=?,updated_at=? WHERE id=?", state, error, Instant.now().toString(), task.get("id"));
   }
 
@@ -322,6 +366,10 @@ final class PersonalKnowledgeService implements PersonalKnowledgeApplication {
   void markDeleted(long documentId, String path) throws Exception {
     repository.inTransaction(() -> {
       catalog.update("UPDATE personal_documents SET deleted=1 WHERE document_id=?", documentId);
+      catalog.update("""
+          UPDATE personal_imports SET state='failed',error_code='DOCUMENT_DELETED',updated_at=?
+          WHERE state='pending' AND document_id IN (SELECT id FROM personal_documents WHERE document_id=?)
+          """, Instant.now().toString(), documentId);
       Path source = Path.of(path).toAbsolutePath().normalize();
       if (source.startsWith(root)) {
         String relative = root.relativize(source).toString().replace('\\', '/');

@@ -135,7 +135,7 @@ $result = Invoke-RestMethod -Method Post -Uri "$api/ask" -ContentType 'applicati
 $result.sources | Select-Object path, snippet
 ```
 
-导入请求返回 `ok: true`。问答响应的 `sources[0].path` 应以 `first-import.md` 结尾，`snippet` 中应有 `kbquartzfox`。这两个字段可验证文档索引已经能搜到刚导入的正文。工程知识对象使用另一条检索入口 `/api/knowledge/search`。
+导入请求返回 `ok: true`。问答响应的 `sources[0].path` 应以 `first-import.md` 结尾，`snippet` 中应有 `kbquartzfox`。这两个字段可验证文档索引已经能搜到刚导入的正文。工程知识对象使用另一条检索入口 `/api/knowledge/search`。在管理页导入文件或同步目录后，可点击「查询刚导入的文件」，输入正文关键词并查看引用。
 
 ## 4. 配置参考
 
