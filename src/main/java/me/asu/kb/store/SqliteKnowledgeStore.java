@@ -189,6 +189,41 @@ public final class SqliteKnowledgeStore implements AutoCloseable {
         });
   }
 
+  /** Reads the bounded ID-ordered page plus the exact stable ID, once each, exact match first. */
+  public List<StoredObject> findRetrievalObjects(String objectId, int limit, boolean includeStale)
+      throws SQLException {
+    requireText(objectId, "objectId");
+    requirePositive(limit, "limit");
+    return inReadTransaction(
+        connection -> {
+          String sql =
+              """
+              WITH page AS (
+                SELECT id FROM knowledge_object
+                WHERE (?1 = 1 OR lifecycle_state = ?2)
+                ORDER BY id LIMIT ?3
+              )
+              SELECT * FROM knowledge_object
+              WHERE id IN (SELECT id FROM page UNION ALL SELECT ?4)
+                AND (?1 = 1 OR lifecycle_state = ?2)
+              ORDER BY (id = ?4) DESC, id
+              """;
+          try (PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setInt(1, includeStale ? 1 : 0);
+            statement.setString(2, CURRENT);
+            statement.setInt(3, limit);
+            statement.setString(4, objectId);
+            List<StoredObject> objects = new ArrayList<>();
+            try (ResultSet result = statement.executeQuery()) {
+              while (result.next()) {
+                objects.add(readStoredObject(result));
+              }
+            }
+            return List.copyOf(objects);
+          }
+        });
+  }
+
   /** Reads the next deterministic object page after a stable ID for bounded index rebuilds. */
   public List<StoredObject> findObjectsAfter(
       Optional<String> afterObjectId, int limit, boolean includeStale) throws SQLException {

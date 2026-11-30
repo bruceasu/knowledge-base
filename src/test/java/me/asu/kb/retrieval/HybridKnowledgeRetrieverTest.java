@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -75,7 +76,66 @@ class HybridKnowledgeRetrieverTest {
       assertEquals(
           RetrievalMatchCategory.STRUCTURED_OBJECT,
           result.items().get(0).rankExplanation().matchCategory());
+
+      var exactPage = store.findRetrievalObjects(object.id(), 200, false);
+      assertEquals(List.of(object.id()), exactPage.stream().map(row -> row.object().id()).toList());
     }
+  }
+
+  @Test
+  void findsExactIdBeyondTheStructuralPageAndRespectsTypeAndLifecycle() throws Exception {
+    String targetId = "z:chunk";
+    try (SqliteKnowledgeStore store = new SqliteKnowledgeStore(tempDir.resolve("exact-id.sqlite"))) {
+      List<ObjectWrite> writes = new ArrayList<>();
+      for (int i = 1000; i < 1200; i++) {
+        String id = "doc:" + i;
+        writes.add(ObjectWrite.canonical(referencingDocument(id, targetId, "v1")));
+      }
+      String parentId = "doc:1000";
+      KnowledgeObject target =
+          KnowledgeObject.derived(
+              targetId, ObjectType.CHUNK, "Target", Optional.empty(),
+              SourceRef.of("repository", "docs/target.md"), Map.of(), "chunk-hash",
+              parentId, "fixture", "1", "v1");
+      writes.add(ObjectWrite.derived(target, parentId));
+      store.save(new ProjectionWrite(writes, List.of(), List.of()));
+
+      var structural = new StructuralStoreCandidateSource(WORKSPACE_ID, store);
+      KnowledgeRetriever retriever = retriever(structural);
+      KnowledgeQuery onlyChunks =
+          new KnowledgeQuery(WORKSPACE_ID, targetId, Set.of(ObjectType.CHUNK), 1, false, false);
+      RetrievalResult result = retriever.retrieve(onlyChunks);
+      assertEquals(List.of(targetId), objectIds(result));
+      RetrievalItem item = result.items().get(0);
+      assertEquals(Set.of(RetrievalSource.STRUCTURED_STORE), item.contributingSources());
+      assertEquals(RetrievalMatchCategory.EXACT_IDENTIFIER, item.rankExplanation().matchCategory());
+      assertTrue(result.diagnostics().stream()
+          .anyMatch(diagnostic -> diagnostic.code() == RetrievalDiagnosticCode.SOURCE_TRUNCATED));
+
+      // All 200 documents also match. The exact object takes one slot only when eligible.
+      var budgets = RetrievalBudgets.forResultLimit(1);
+      CandidateBatch allTypes = structural.collect(new ValidatedKnowledgeQuery(
+          WORKSPACE_ID, tempDir, targetId, Set.of(), false, false, budgets));
+      assertEquals(200, allTypes.candidates().size());
+      assertEquals(Optional.of(targetId), allTypes.candidates().get(0).objectId());
+      CandidateBatch documents = structural.collect(new ValidatedKnowledgeQuery(
+          WORKSPACE_ID, tempDir, targetId, Set.of(ObjectType.DOCUMENT), false, false, budgets));
+      assertEquals(200, documents.candidates().size());
+      assertEquals(Optional.of("doc:1199"), documents.candidates().get(199).objectId());
+
+      var updatedParent = ObjectWrite.canonical(referencingDocument(parentId, targetId, "v2"));
+      store.save(new ProjectionWrite(List.of(updatedParent), List.of(), List.of()));
+      assertTrue(retriever.retrieve(onlyChunks).items().isEmpty());
+      RetrievalResult includingStale = retriever.retrieve(
+          new KnowledgeQuery(WORKSPACE_ID, targetId, Set.of(ObjectType.CHUNK), 1, true, false));
+      assertEquals(List.of(targetId), objectIds(includingStale));
+      assertEquals(RetrievalFreshness.STALE, includingStale.items().get(0).freshness());
+    }
+  }
+
+  private static KnowledgeObject referencingDocument(String id, String targetId, String hash) {
+    return KnowledgeObject.canonical(id, ObjectType.DOCUMENT, "Reference to " + targetId,
+        Optional.empty(), SourceRef.of("repository", "docs/" + id), Map.of(), hash);
   }
 
   @Test

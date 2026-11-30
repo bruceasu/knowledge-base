@@ -33,11 +33,14 @@ final class StructuralStoreCandidateSource implements CandidateSource {
     int limit = query.budgets().storeCandidates();
     try {
       List<SqliteKnowledgeStore.StoredObject> snapshot =
-          store.findObjects(limit, query.includeStale());
-      boolean truncated = snapshot.size() == limit;
+          store.findRetrievalObjects(query.text(), limit, query.includeStale());
+      boolean truncated = snapshot.size() >= limit;
       String needle = query.text().toLowerCase(Locale.ROOT);
       List<RetrievalCandidate> candidates = new ArrayList<>();
       for (SqliteKnowledgeStore.StoredObject stored : snapshot) {
+        if (candidates.size() == limit) {
+          break;
+        }
         KnowledgeObject object = stored.object();
         if (!query.objectTypes().isEmpty() && !query.objectTypes().contains(object.type())) {
           continue;

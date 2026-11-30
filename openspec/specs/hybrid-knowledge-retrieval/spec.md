@@ -35,6 +35,11 @@ The Module SHALL use `LuceneBm25LexicalRetriever` as a lexical recall Adapter an
 
 The Module MUST normalize bounded candidates from structural Store retrieval, Lucene BM25, ripgrep text search, and Ctags symbols before fusion. It MUST rank by documented freshness, match-category, provenance-completeness, source-internal relevance, and stable fallback keys; it MUST NOT compare raw scores from different sources as if they shared a common scale.
 
+#### Scenario: Retrieve a complete stored object ID beyond the structural page
+
+- **WHEN** the query text equals a stored object ID, including case, and the object satisfies the selected workspace, type and lifecycle filters
+- **THEN** structural retrieval includes it once as an exact identifier candidate even when it sorts beyond the bounded page, counts it toward the existing candidate budget, and retains truncation diagnostics for the page
+
 #### Scenario: Rank an exact current symbol above a BM25-only lexical match
 
 - **WHEN** a current Ctags symbol is an exact controlled identifier match and a different current object is only a BM25 lexical match
