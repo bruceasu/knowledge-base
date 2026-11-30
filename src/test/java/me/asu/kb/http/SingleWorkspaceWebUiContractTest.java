@@ -1,6 +1,6 @@
 package me.asu.kb.http;
 
-import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -12,17 +12,32 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 
 class SingleWorkspaceWebUiContractTest {
-  private static final List<String> ASSETS =
-      List.of("index.html", "manage.html", "app.js", "manage.js", "styles.css");
-
   @Test
   void sourceAndBundledAssetsAreIdentical() throws IOException {
-    for (String asset : ASSETS) {
-      byte[] source = Files.readAllBytes(Path.of("webui", asset));
-      byte[] bundled = Files.readAllBytes(Path.of("src/main/resources/webui", asset));
-      assertArrayEquals(source, bundled, "out-of-sync asset " + asset);
+    Path source = Path.of("webui");
+    Path bundled = Path.of("src/main/resources/webui");
+    List<String> assets = assetNames(source);
+    assertEquals(assets, assetNames(bundled), "WebUI resource paths differ");
+    for (String asset : assets) {
+      assertEquals(-1L, Files.mismatch(source.resolve(asset), bundled.resolve(asset)),
+          "out-of-sync WebUI resource: " + asset);
     }
-    assertFalse(Files.exists(Path.of("src/main/resources/webui/workspace.js")));
+
+    for (String required : List.of("index.html", "app.js", "manage.html", "manage.js",
+        "styles.css", "personal.html", "personal.js", "personal.css")) {
+      assertTrue(assets.contains(required), "missing required WebUI resource: " + required);
+    }
+    assertFalse(Files.exists(bundled.resolve("workspace.js")));
+  }
+
+  private static List<String> assetNames(Path root) throws IOException {
+    try (var paths = Files.walk(root)) {
+      return paths.filter(Files::isRegularFile)
+          .map(root::relativize)
+          .map(Path::toString)
+          .sorted()
+          .toList();
+    }
   }
 
   @Test

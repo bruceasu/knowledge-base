@@ -64,3 +64,8 @@ TBD - created by archiving change webui-editorial-redesign. Update Purpose after
 - **WHEN** 用户在无外网连接的环境中启动带有 WebUI 的程序
 - **THEN** 使用页和管理页仍可加载其样式与既有交互功能
 
+#### Scenario: 检查 WebUI 打包资源
+
+- **WHEN** 运行 WebUI 资源契约测试
+- **THEN** `webui/` 和 `src/main/resources/webui/` 中所有文件的相对路径和字节内容均相同，包括子目录和个人页资源
+
