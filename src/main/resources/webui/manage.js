@@ -14,6 +14,10 @@ const api = {
   projectSync: (id) => `/api/virtual-projects/${encodeURIComponent(id)}/sync`,
 };
 const requests = { refresh: 0, roots: 0, documents: 0, document: 0, projects: 0, project: 0 };
+const documentPageSize = 50;
+let documentQuery = "";
+let documentOffset = 0;
+let editedDocument = "";
 let selectedProjectId = "";
 const $ = (id) => document.getElementById(id);
 const escapeHtml = (value) => String(value ?? "").replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#39;");
@@ -139,23 +143,154 @@ async function rebuildIndex() { if (!confirm("重建当前服务的检索索引�
 
 function rootPath(root) { return typeof root === "string" ? root : root.path || root.root || root.toString(); }
 function renderRoots(roots) {
-  $("rootList").innerHTML = roots.map((root) => { const path = rootPath(root); const failed = root.state === "purge_failed"; return `<article class="root-item"><code>${escapeHtml(path)}</code><span class="state-pill state-${escapeHtml(root.state || "active")}">${escapeHtml(root.state || "active")}</span>${root.reason ? `<p class="warning-text">${escapeHtml(root.reason)}</p>` : ""}<div class="workspace-actions"><button type="button" class="ghost" data-detach="${escapeHtml(path)}">Detach</button><button type="button" class="ghost danger" data-purge="${escapeHtml(path)}">${failed ? "Retry purge" : "Purge"}</button></div></article>`; }).join("") || '<p class="empty-state compact">No roots.</p>';
-  document.querySelectorAll("[data-detach]").forEach((button) => button.addEventListener("click", () => removeRoot(button.dataset.detach, "detach")));
-  document.querySelectorAll("[data-purge]").forEach((button) => button.addEventListener("click", () => removeRoot(button.dataset.purge, "purge")));
+  $("rootList").innerHTML = roots.map(root => {
+    const path = escapeHtml(rootPath(root));
+    const lifecycle = root.lifecycle || "active";
+    return `<article class="root-item"><code>${path}</code><span class="state-pill state-${escapeHtml(lifecycle)}">${escapeHtml(lifecycle)}</span>
+      ${root.reason ? `<p class="warning-text">${escapeHtml(root.reason)}</p>` : ""}
+      <div class="workspace-actions">
+        <button type="button" class="ghost" data-detach="${path}" ${lifecycle === "active" ? "" : "disabled"}>解除关联</button>
+        <button type="button" class="ghost danger" data-purge="${path}" ${lifecycle === "purged" ? "disabled" : ""}>${lifecycle === "purge_failed" ? "重试清理" : "清理"}</button>
+      </div></article>`;
+  }).join("") || '<p class="empty-state compact">没有已同步目录。</p>';
+  document.querySelectorAll("[data-detach]").forEach((button) => button.addEventListener("click", () => removeRoot(button.dataset.detach, "detach").catch(error => feedback(error.message, true))));
+  document.querySelectorAll("[data-purge]").forEach((button) => button.addEventListener("click", () => removeRoot(button.dataset.purge, "purge").catch(error => feedback(error.message, true))));
 }
 async function refreshRoots() { const request = ++requests.roots; const result = await requestJson(api.roots); if (request === requests.roots) renderRoots(result.roots || []); }
-async function refreshDocuments() { const request = ++requests.documents; const result = await requestJson(api.documents); if (request !== requests.documents) return; const documents = result.documents || []; $("documentSelect").innerHTML = documents.map((document) => `<option value="${escapeHtml(document.id)}">${escapeHtml(document.path)}</option>`).join("") || '<option value="">没有已导入文档</option>'; if (documents.length) await inspectDocument(); else $("documentMetadata").textContent = "当前服务没有文档。"; }
-function metadataValue(value) { return value && typeof value === "object" ? value.value || "" : ""; }
-function metadataSource(value) { return value && typeof value === "object" ? value.source || "unknown" : "unknown"; }
-async function inspectDocument() { const documentId = $("documentSelect").value; if (!documentId) return; const request = ++requests.document; const result = await requestJson(api.document(documentId)); if (request !== requests.document || $("documentSelect").value !== documentId) return; const metadata = result.metadata || {}; const title = metadata.title; const summary = metadata.summary; $("metadataTitleInput").value = metadataValue(title); $("metadataSummaryInput").value = metadataValue(summary); $("metadataTagsInput").value = (metadata.tags || []).map(metadataValue).join(", "); $("metadataKeywordsInput").value = (metadata.keywords || []).map(metadataValue).join(", "); $("documentMetadata").innerHTML = `<dl class="metadata-list"><div><dt>标题来源</dt><dd>${escapeHtml(metadataSource(title))}</dd></div><div><dt>摘要来源</dt><dd>${escapeHtml(metadataSource(summary))}</dd></div></dl>`; }
-async function saveMetadata(event) { event.preventDefault(); const documentId = selectedDocument(); const body = { title: $("metadataTitleInput").value, summary: $("metadataSummaryInput").value, tags: $("metadataTagsInput").value.split(",").map((value) => value.trim()).filter(Boolean), keywords: $("metadataKeywordsInput").value.split(",").map((value) => value.trim()).filter(Boolean) }; await requestJson(api.document(documentId), { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }); await inspectDocument(); feedback(`文档 ${documentId} 的手工元数据已保存。`); }
-async function removeRoot(root, mode) { const isPurge = mode === "purge"; const message = isPurge ? `清理“${root}”的关联数据？此操作无法自动撤销。` : `解除“${root}”的关联？历史数据会被保留。`; if (!confirm(message)) return; if (isPurge && !confirm("请再次确认清理操作。")) return; await requestJson(api.removeRoot, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ root, mode, confirm: isPurge }) }); await refresh(); feedback(isPurge ? `已请求清理 ${root}。` : `已解除关联 ${root}。`); }
+const metadataInputs = {
+  title: $("metadataTitleInput"), summary: $("metadataSummaryInput"),
+  tags: $("metadataTagsInput"), keywords: $("metadataKeywordsInput"),
+};
+
+function clearEditor() {
+  ++requests.document;
+  editedDocument = "";
+  $("metadataFields").disabled = true;
+  $("documentMetadata").textContent = "";
+  for (const input of Object.values(metadataInputs)) {
+    input.value = "";
+    input.defaultValue = "";
+    input.placeholder = "";
+  }
+}
+
+async function refreshDocuments(resetSelection = false) {
+  const request = ++requests.documents;
+  const select = $("documentSelect");
+  const previous = resetSelection ? "" : select.value;
+  clearEditor();
+  select.replaceChildren();
+  select.disabled = true;
+  $("prevDocuments").disabled = $("nextDocuments").disabled = true;
+  $("documentPage").textContent = "正在载入…";
+  const params = new URLSearchParams({ limit: documentPageSize, offset: documentOffset, query: documentQuery });
+  let result;
+  try { result = await requestJson(`${api.documents}?${params}`); }
+  catch (error) {
+    if (request !== requests.documents) return;
+    $("documentPage").textContent = "文档列表载入失败";
+    throw error;
+  }
+  if (request !== requests.documents) return;
+  const { documents, total, offset } = result;
+  if (offset > 0 && offset >= total) {
+    documentOffset = Math.floor(Math.max(0, total - 1) / documentPageSize) * documentPageSize;
+    return refreshDocuments(true);
+  }
+  $("prevDocuments").disabled = offset === 0;
+  $("nextDocuments").disabled = offset + documents.length >= total;
+  $("documentPage").textContent = total ? `${offset + 1}–${offset + documents.length} / ${total}` : "0 项";
+  if (!documents.length) {
+    $("documentMetadata").textContent = documentQuery ? "没有匹配该路径的文档。" : "当前服务没有文档。";
+    return;
+  }
+  select.replaceChildren(...documents.map(doc => new Option(doc.path, String(doc.id))));
+  if (documents.some(doc => String(doc.id) === previous)) select.value = previous;
+  select.disabled = false;
+  await inspectDocument();
+}
+
+async function inspectDocument() {
+  clearEditor();
+  const request = requests.document;
+  const id = $("documentSelect").value;
+  if (!id) return;
+  let result;
+  try { result = await requestJson(api.document(id)); }
+  catch (error) { if (request === requests.document) throw error; return; }
+  if (request !== requests.document || $("documentSelect").value !== id) return;
+  const metadata = result.metadata || {};
+  const details = [];
+  for (const [key, label] of Object.entries({ title: "标题", summary: "摘要", tags: "标签", keywords: "关键词" })) {
+    const entries = [].concat(metadata[key] || []);
+    const manual = entries.filter(item => item.source === "manual").map(item => item.value).join(", ");
+    metadataInputs[key].value = metadataInputs[key].defaultValue = manual;
+    metadataInputs[key].placeholder = entries.map(item => item.value).join(", ");
+    const effective = entries.map(item => `${item.value}（${item.source}）`).join("、");
+    details.push(`<div><dt>${label}</dt><dd>${escapeHtml(effective || "—")}</dd></div>`);
+  }
+  $("documentMetadata").innerHTML = `<dl class="metadata-list">${details.join("")}</dl>`;
+  editedDocument = id;
+  $("metadataFields").disabled = false;
+}
+
+async function saveMetadata(event) {
+  event.preventDefault();
+  const id = selectedDocument();
+  if (editedDocument !== id || $("metadataFields").disabled) return;
+  const body = {};
+  for (const [key, input] of Object.entries(metadataInputs)) {
+    if (input.value === input.defaultValue) continue;
+    body[key] = key === "tags" || key === "keywords"
+      ? input.value.split(/[,，]/).map(value => value.trim()).filter(Boolean)
+      : input.value.trim();
+  }
+  if (!Object.keys(body).length) { feedback("没有待保存的修改。"); return; }
+  const request = requests.document;
+  $("metadataFields").disabled = true;
+  try {
+    await requestJson(api.document(id), { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    if (request !== requests.document) return;
+    await inspectDocument();
+    feedback(`文档 ${id} 的手工元数据已保存。`);
+  } finally {
+    if (request === requests.document) $("metadataFields").disabled = false;
+  }
+}
+async function removeRoot(root, mode) {
+  const isPurge = mode === "purge";
+  const message = isPurge ? `清理“${root}”的关联数据？此操作无法自动撤销。` : `解除“${root}”的关联？历史数据会被保留。`;
+  if (!confirm(message) || (isPurge && !confirm("请再次确认清理操作。"))) return;
+  try {
+    await requestJson(api.removeRoot, { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ root, mode, confirmed: isPurge }) });
+  } catch (error) {
+    // A partial purge records a retryable lifecycle even though the request failed.
+    try { await refreshRoots(); }
+    catch (refreshError) { throw new Error(`${error.message}；目录状态刷新失败：${refreshError.message}`); }
+    throw error;
+  }
+  await refresh();
+  feedback(isPurge ? `已清理 ${root}。` : `已解除关联 ${root}。`);
+}
 
 $("refreshBtn").addEventListener("click", () => refresh().then(() => feedback("状态已刷新。")).catch((error) => feedback(error.message, true)));
 $("ingestFileBtn").addEventListener("click", () => ingestFile().catch((error) => feedback(error.message, true)));
 $("syncBtn").addEventListener("click", () => syncDirectory().catch((error) => feedback(error.message, true)));
 $("rebuildBtn").addEventListener("click", () => rebuildIndex().catch((error) => feedback(error.message, true)));
 $("refreshRootsBtn").addEventListener("click", () => refreshRoots().then(() => feedback("目录已刷新。")).catch((error) => feedback(error.message, true)));
+$("documentFilterForm").addEventListener("submit", event => {
+  event.preventDefault();
+  documentQuery = $("documentQuery").value.trim();
+  documentOffset = 0;
+  refreshDocuments(true).catch(error => feedback(error.message, true));
+});
+for (const [button, delta] of [["prevDocuments", -1], ["nextDocuments", 1]]) {
+  $(button).addEventListener("click", () => {
+    documentOffset += delta * documentPageSize;
+    refreshDocuments(true).catch(error => feedback(error.message, true));
+  });
+}
 $("refreshDocumentsBtn").addEventListener("click", () => refreshDocuments().then(() => feedback("文档已刷新。")).catch((error) => feedback(error.message, true)));
 $("documentSelect").addEventListener("change", () => inspectDocument().catch((error) => feedback(error.message, true)));
 $("metadataForm").addEventListener("submit", (event) => saveMetadata(event).catch((error) => feedback(error.message, true)));

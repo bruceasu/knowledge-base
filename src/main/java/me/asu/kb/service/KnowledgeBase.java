@@ -488,28 +488,43 @@ public final class KnowledgeBase implements AutoCloseable {
   public void updateManualMetadata(
       long documentId, String title, List<String> tags, List<String> keywords, String summary)
       throws Exception {
-    repository.findDocumentById(documentId)
-        .orElseThrow(() -> new SQLException("Document not found: " + documentId));
-    repository.deleteDocumentMetadataBySource(documentId, "manual");
-    repository.deleteDocumentKeywordsBySource(documentId, "manual");
-    repository.deleteTagsBySource(documentId, "manual");
-    if (title != null && !title.isBlank()) {
-      repository.upsertDocumentMetadata(documentId, "title", title.strip(), "manual", null);
-    }
-    if (summary != null && !summary.isBlank()) {
-      repository.upsertDocumentMetadata(documentId, "summary", summary.strip(), "manual", null);
-    }
-    for (String tag : tags == null ? List.<String>of() : tags) {
-      if (tag != null && !tag.isBlank()) {
-        repository.upsertDocumentTag(documentId, tag.toLowerCase(Locale.ROOT).trim(), "manual");
+    // Existing callers replace the full manual set, including clearing omitted fields.
+    patchManualMetadata(documentId, title == null ? "" : title, tags == null ? List.of() : tags,
+        keywords == null ? List.of() : keywords, summary == null ? "" : summary);
+  }
+
+  /** An omitted field retains its manual values. An empty value removes the override. */
+  public void patchManualMetadata(long documentId, String title, List<String> tags, List<String> keywords,
+      String summary) throws Exception {
+    var batch = repository.inTransaction(() -> {
+      var article = repository.findArticleByDocumentId(documentId)
+          .filter(a -> a.state() == ArticleState.ACTIVE)
+          .orElseThrow(() -> new IllegalArgumentException("Active document not found: " + documentId));
+      setManualValue(documentId, "title", title);
+      setManualValue(documentId, "summary", summary);
+      if (tags != null) {
+        repository.deleteTagsBySource(documentId, "manual");
+        for (String tag : tags) {
+          if (tag != null && !tag.isBlank()) repository.upsertDocumentTag(documentId, tag.strip().toLowerCase(Locale.ROOT), "manual");
+        }
       }
-    }
-    for (String keyword : keywords == null ? List.<String>of() : keywords) {
-      if (keyword != null && !keyword.isBlank()) {
-        repository.upsertDocumentKeyword(documentId, keyword.toLowerCase(Locale.ROOT).trim(), "manual");
+      if (keywords != null) {
+        repository.deleteDocumentKeywordsBySource(documentId, "manual");
+        for (String keyword : keywords) {
+          if (keyword != null && !keyword.isBlank()) repository.upsertDocumentKeyword(documentId, keyword.strip().toLowerCase(Locale.ROOT), "manual");
+        }
       }
-    }
-    reprojectDocument(documentId);
+      repository.updateArticleProjectionStatus(article.id(), new ProjectionStatus(
+          ProjectionState.PENDING, article.currentRevision().revisionNumber(), Optional.empty(), Instant.now()));
+      return recordProjectionBatch(List.of(article.currentRevision().sourcePath()));
+    });
+    projectBatch(batch);
+  }
+
+  private void setManualValue(long documentId, String field, String value) throws SQLException {
+    if (value == null) return;
+    if (value.isBlank()) repository.deleteManualMetadataField(documentId, field);
+    else repository.upsertDocumentMetadata(documentId, field, value.strip(), "manual", null);
   }
 
   void personalMetadata(long documentId, String title, List<String> tags) throws Exception {
@@ -752,7 +767,7 @@ public final class KnowledgeBase implements AutoCloseable {
   public void removeRoot(Path root, RootRemovalMode mode, boolean confirmed) throws Exception {
     Path normalizedRoot = root.toAbsolutePath().normalize();
     if (mode == RootRemovalMode.PURGE && !confirmed) {
-      throw new IllegalArgumentException("purge requires confirm=true");
+      throw new IllegalArgumentException("purge requires confirmed=true");
     }
     if (mode == RootRemovalMode.DETACH) {
       repository.setRootLifecycle(normalizedRoot.toString(), "detached", null);
@@ -929,9 +944,13 @@ public final class KnowledgeBase implements AutoCloseable {
   }
 
   private void projectBusinessBatch(List<String> paths) throws Exception {
+    projectBatch(recordProjectionBatch(paths));
+  }
+
+  private KnowledgeRepository.ProjectionBatchRow recordProjectionBatch(List<String> paths) throws SQLException {
     String businessCheckpoint = checkpointBusiness();
     long batchId = repository.createProjectionBatch(businessCheckpoint, paths);
-    projectBatch(new KnowledgeRepository.ProjectionBatchRow(batchId, businessCheckpoint, checkpointValue(), paths));
+    return new KnowledgeRepository.ProjectionBatchRow(batchId, businessCheckpoint, checkpointValue(), paths);
   }
 
   private record ChunkEmbedding(long chunkId, String content) {}

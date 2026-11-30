@@ -564,6 +564,15 @@ public final class KnowledgeRepository implements Closeable {
     };
   }
 
+  void deleteManualMetadataField(long documentId, String field) throws SQLException {
+    try (var statement = connection.prepareStatement(
+        "DELETE FROM document_metadata_values WHERE document_id=? AND field=? AND source='manual'")) {
+      statement.setLong(1, documentId);
+      statement.setString(2, field);
+      statement.executeUpdate();
+    }
+  }
+
   public void deleteDocumentMetadataBySource(long documentId, String source) throws SQLException {
     try (PreparedStatement ps =
         connection.prepareStatement(

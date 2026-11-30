@@ -168,12 +168,18 @@ function saveCache() {
   localStorage.setItem(storageKeys.sidebarOpen, state.sidebarOpen ? "1" : "0");
 }
 
+function normalizeSessionId(id) {
+  if (typeof id === "string" && /^\d+$/.test(id) && Number.isSafeInteger(Number(id))) return Number(id);
+  return id;
+}
+
 function normalizeSession(session) {
   if (!session) {
     return session;
   }
   return {
     ...session,
+    id: normalizeSessionId(session.id),
     title: session.title || session.name || "Session",
     name: session.title || session.name || "Session",
     messages: Array.isArray(session.messages) ? session.messages : [],
@@ -350,8 +356,8 @@ async function refreshSessionsFromServer() {
 }
 
 async function selectSession(sessionId) {
-  state.activeSessionId = sessionId;
-  const session = await loadSessionDetail(sessionId);
+  state.activeSessionId = normalizeSessionId(sessionId);
+  const session = await loadSessionDetail(state.activeSessionId);
   if (session) {
     state.mode = session.mode || state.mode || "search";
     state.lastAskResponse = null;
@@ -891,8 +897,8 @@ function bindEvents() {
 }
 
 function init() {
-  state.sessions = loadCachedSessions();
-  state.activeSessionId = localStorage.getItem(storageKeys.activeSession) || state.sessions[0].id;
+  state.sessions = loadCachedSessions().map(normalizeSession);
+  state.activeSessionId = normalizeSessionId(localStorage.getItem(storageKeys.activeSession)) || state.sessions[0].id;
   state.mode = localStorage.getItem(storageKeys.mode) || state.mode;
   state.sidebarOpen = localStorage.getItem(storageKeys.sidebarOpen) === "1";
   ensureActiveSession();

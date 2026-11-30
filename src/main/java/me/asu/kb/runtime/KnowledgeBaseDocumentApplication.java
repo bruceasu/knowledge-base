@@ -49,7 +49,7 @@ public final class KnowledgeBaseDocumentApplication
       case LIST_DOCUMENTS -> knowledgeBase.documents(integer(values, "limit", 50), integer(values, "offset", 0), text(values, "query", null));
       case CREATE_DOCUMENT -> knowledgeBase.createDocument(requiredText(values, "filename"), requiredText(values, "content"), text(values, "title", null), strings(values, "tags"), strings(values, "keywords"), text(values, "summary", null));
       case GET_DOCUMENT -> knowledgeBase.document(requiredLong(values, "id"));
-      case UPDATE_DOCUMENT -> knowledgeBase.saveDocument(requiredLong(values, "id"), requiredText(values, "content"), text(values, "expectedBaseHash", null), text(values, "title", null), strings(values, "tags"), strings(values, "keywords"), text(values, "summary", null));
+      case UPDATE_DOCUMENT -> updateDocument(values);
       case DELETE_DOCUMENT -> knowledgeBase.deleteDocument(requiredLong(values, "id"));
       case DOCUMENT_REVISIONS -> documentRevisions(values);
       case RESTORE_REVISION -> knowledgeBase.restoreRevision(requiredLong(values, "id"), requiredLong(values, "revision"));
@@ -70,6 +70,36 @@ public final class KnowledgeBaseDocumentApplication
       case CLEANUP -> knowledgeBase.cleanupRetention(Instant.now());
       case RECENT_EVENTS -> Map.of("ok", true, "operation", "events", "events", knowledgeBase.recentEvents(integer(values, "limit", 100)));
     };
+  }
+
+  private Object updateDocument(Map<String, Object> values) throws Exception {
+    long id = requiredLong(values, "id");
+    if (values.containsKey("content")) {
+      return knowledgeBase.saveDocument(id, requiredText(values, "content"), text(values, "expectedBaseHash", null),
+          text(values, "title", null), strings(values, "tags"), strings(values, "keywords"), text(values, "summary", null));
+    }
+    if (values.containsKey("expectedBaseHash")) throw new IllegalArgumentException("expectedBaseHash requires content");
+    String title = metadataText(values, "title"), summary = metadataText(values, "summary");
+    List<String> tags = metadataList(values, "tags"), keywords = metadataList(values, "keywords");
+    if (title == null && summary == null && tags == null && keywords == null) {
+      throw new IllegalArgumentException("content or a metadata field is required");
+    }
+    knowledgeBase.patchManualMetadata(id, title, tags, keywords, summary);
+    return Map.of("id", id, "metadata", knowledgeBase.documentMetadata(id));
+  }
+
+  private static String metadataText(Map<String, Object> values, String field) {
+    if (!values.containsKey(field)) return null;
+    if (values.get(field) instanceof String value) return value;
+    throw new IllegalArgumentException(field + " must be a string");
+  }
+
+  private static List<String> metadataList(Map<String, Object> values, String field) {
+    if (!values.containsKey(field)) return null;
+    if (values.get(field) instanceof List<?> list && list.stream().allMatch(String.class::isInstance)) {
+      return list.stream().map(String.class::cast).toList();
+    }
+    throw new IllegalArgumentException(field + " must be a string array");
   }
 
   private Object documentRevisions(Map<String, Object> values) throws Exception {

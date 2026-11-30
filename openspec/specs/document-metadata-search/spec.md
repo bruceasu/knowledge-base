@@ -73,6 +73,12 @@ The management and document editing surfaces MUST show a document's effective me
 - **WHEN** an operator saves manual tags for a document
 - **THEN** subsequent filtered and unfiltered searches observe the updated effective tags and the document identity remains stable
 
+#### Scenario: Operator patches only one metadata field
+
+- **WHEN** a client sends `PATCH /api/documents/{id}` with a manual title, summary, tags or keywords field and omits content
+- **THEN** the service preserves omitted fields, the content hash and the current revision, and the updated metadata is searchable
+- **AND** an empty string or empty list clears the corresponding manual override while preserving values from other sources
+
 #### Scenario: User edits document content
 
 - **WHEN** a user saves changed supported text content with a matching base hash

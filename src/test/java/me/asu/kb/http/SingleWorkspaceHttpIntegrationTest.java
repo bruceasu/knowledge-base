@@ -282,6 +282,81 @@ class SingleWorkspaceHttpIntegrationTest {
   }
 
   @Test
+  void metadataPatchPreservesRevisionAndReprojectsOnlySuppliedFields() throws Exception {
+    Path root = tempDirectory.resolve("metadata-patch");
+    int port = freePort();
+    try (var app = new SingleWorkspaceHttpApp(openProductionService(root), port)) {
+      app.start();
+      var client = HttpClient.newHttpClient();
+      waitForHealth(client, port);
+      var created = postJson(client, port, "/api/documents", Map.of("filename", "guide.md",
+          "content", "# Original", "title", "Manual title", "summary", "Manual summary",
+          "keywords", List.of("unchangedword"), "tags", List.of("olduniquetag")));
+      assertEquals(200, created.statusCode(), created.body());
+      String path = "/api/documents/" + extractId(created.body());
+      var before = jsonBody(get(client, port, path));
+      var updated = patchJson(client, port, path, Map.of("tags", List.of("newuniquetag")));
+      assertEquals(200, updated.statusCode(), updated.body());
+      var after = jsonBody(get(client, port, path));
+      for (String key : List.of("id", "content", "contentHash", "currentRevision")) {
+        assertEquals(before.get(key), after.get(key), key);
+      }
+      var original = (Map<?,?>) before.get("metadata");
+      var metadata = (Map<?,?>) after.get("metadata");
+      for (String key : List.of("title", "summary", "keywords")) assertEquals(original.get(key), metadata.get(key));
+      assertEquals(1, askSourceCount(client, port, "newuniquetag"));
+      assertEquals(0, askSourceCount(client, port, "olduniquetag"));
+
+      var clear = patchJson(client, port, path, Map.of("tags", List.of(), "summary", ""));
+      assertEquals(200, clear.statusCode(), clear.body());
+      assertEquals(0, askSourceCount(client, port, "newuniquetag"));
+      assertEquals(before.get("currentRevision"), jsonBody(get(client, port, path)).get("currentRevision"));
+      assertEquals(400, patchJson(client, port, path, Map.of("title", "ignored", "tags", 123)).statusCode());
+      var finalMetadata = (Map<?,?>) jsonBody(get(client, port, path)).get("metadata");
+      assertEquals(original.get("title"), finalMetadata.get("title"));
+    }
+  }
+
+  @Test
+  void rootPurgeNeedsExplicitConfirmationAfterDetach() throws Exception {
+    Path root = tempDirectory.resolve("root-lifecycle");
+    int port = freePort();
+    try (var app = new SingleWorkspaceHttpApp(openProductionService(root), port)) {
+      app.start();
+      var client = HttpClient.newHttpClient();
+      waitForHealth(client, port);
+      Path file = Files.createDirectories(root.resolve("sample")).resolve("first.md");
+      Files.writeString(file, "# Fresh source");
+      jsonBody(postJson(client, port, "/api/ingest/dir", Map.of("root", "sample")));
+      String route = "/api/roots/remove";
+      assertEquals(400, postJson(client, port, route, Map.of("root", "sample", "mode", "purge")).statusCode());
+      jsonBody(postJson(client, port, route, Map.of("root", "sample", "mode", "detach")));
+      assertEquals("detached", currentRootLifecycle(client, port));
+      assertEquals(400, postJson(client, port, route, Map.of("root", "sample", "mode", "purge", "confirmed", false)).statusCode());
+      assertTrue(Files.isRegularFile(file));
+      jsonBody(postJson(client, port, route, Map.of("root", "sample", "mode", "purge", "confirmed", true)));
+      assertEquals("purged", currentRootLifecycle(client, port));
+      assertFalse(Files.exists(file));
+    }
+  }
+
+  private static Object currentRootLifecycle(HttpClient client, int port) throws Exception {
+    List<?> roots = (List<?>) jsonBody(get(client, port, "/api/roots")).get("roots");
+    assertEquals(1, roots.size());
+    return ((Map<?, ?>) roots.get(0)).get("lifecycle");
+  }
+
+  private static Map<?,?> jsonBody(HttpResponse<String> response) {
+    assertEquals(200, response.statusCode(), response.body());
+    return OKJSON.toJson(response.body(), Map.class, OKJSON.OPTIONS_DIRECT_ACCESS_PROPERTY_ENABLE);
+  }
+
+  private static int askSourceCount(HttpClient client, int port, String term) throws Exception {
+    var response = postJson(client, port, "/api/ask", Map.of("question", term, "topK", 1));
+    return ((List<?>) jsonBody(response).get("sources")).size();
+  }
+
+  @Test
   void sessionRoutesPreserveCreateListMessageSummaryExportAndImport() throws Exception {
     Path root = tempDirectory.resolve("session-workspace");
     SingleWorkspaceKnowledgeService service = openProductionService(root);
