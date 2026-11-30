@@ -9,4 +9,4 @@
 
 ## Verification
 
-[本地验证记录](../../../docs/features/FD-007/reports/FD-007-implementation.md)
+[本地验证记录](../../../../docs/features/archive/FD-007/reports/FD-007-implementation.md)

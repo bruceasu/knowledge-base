@@ -31,14 +31,16 @@
 
 ## Verification
 
-命令、测试结果和边界见[验证记录](reports/FD-007-implementation.md)。[OpenSpec 工作清单](../../../openspec/changes/FD-007/tasks.md)
+命令、测试结果和边界见[验证记录](reports/FD-007-implementation.md)。[OpenSpec 工作清单](../../../../openspec/changes/archive/2026-11-30-FD-007/tasks.md)
 
 2026-11-30 独立静态覆核通过，四项验收均有相应实现与证据。[独立覆核记录](reviews/FD-007-review-r1.md)
 
 ## TODO
 
-四项实现与独立覆核均已完成。合并、提交和归档由交付流程跟踪。
+四项实现与独立覆核均已完成。已合并至本地 main（8971c28）并归档。
 
 ## Sources
 
-- [文档元数据与管理页规格](../../../openspec/specs/document-metadata-search/spec.md)
+- [文档元数据与管理页规格](../../../../openspec/specs/document-metadata-search/spec.md)
+
+**Completed:** 2026-11-30
