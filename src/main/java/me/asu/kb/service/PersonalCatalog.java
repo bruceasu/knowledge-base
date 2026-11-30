@@ -7,6 +7,9 @@ import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.Base64;
+import java.util.Collection;
+import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 /** Additive personal catalog on the document repository's owned connection. */
@@ -82,6 +85,32 @@ final class PersonalCatalog {
 
   String serviceId() { return serviceId; }
   byte[] cursorKey() { return cursorKey.clone(); }
+
+  /** Filters before the Lucene hit budget. A null collection scope grants all, an empty one grants none. */
+  List<Map<String, Object>> searchCandidates(Collection<String> collections,
+      List<String> formats, List<String> tags) throws SQLException {
+    return query("""
+        SELECT p.id, p.document_id, p.collection_id, p.format, p.source_kind,
+               a.projection_state, rev.created_at AS revision_time
+        FROM personal_documents p
+        JOIN documents d ON d.id = p.document_id
+        JOIN articles a ON a.article_id = d.id
+        JOIN article_revisions rev ON rev.article_id = a.article_id
+                                  AND rev.revision_number = a.current_revision_number
+        LEFT JOIN workspace_roots root ON root.path = d.root_path
+        WHERE p.deleted = 0 AND a.state = 'ACTIVE'
+          AND (root.lifecycle IS NULL OR root.lifecycle = 'active')
+          AND (?1 IS NULL OR p.collection_id IN (SELECT value FROM json_each(?1)))
+          AND (?2 IS NULL OR p.format IN (SELECT value FROM json_each(?2)))
+          AND (?3 IS NULL OR EXISTS (
+            SELECT 1 FROM document_tags t WHERE t.document_id = d.id
+              AND t.tag IN (SELECT value FROM json_each(?3))))
+        """,
+        collections == null ? null : PersonalValues.json(List.copyOf(collections)),
+        formats.isEmpty() ? null : PersonalValues.json(formats),
+        tags.isEmpty() ? null : PersonalValues.json(tags.stream()
+            .filter(KnowledgeRepository::isEffectiveTagKey).toList()));
+  }
 
   java.util.List<java.util.Map<String, Object>> query(String sql, Object... arguments) throws SQLException {
     try (var statement = connection.prepareStatement(sql)) {

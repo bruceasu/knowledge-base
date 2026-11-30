@@ -514,7 +514,7 @@ public final class KnowledgeRepository implements Closeable {
     List<EffectiveMetadataValue> keywords = new ArrayList<>();
     List<EffectiveMetadataValue> tags = new ArrayList<>();
     for (Map.Entry<String, EffectiveMetadataValue> entry : tagsByValue.entrySet()) {
-      if (entry.getKey().startsWith("\u0000keyword:")) {
+      if (!isEffectiveTagKey(entry.getKey())) {
         keywords.add(entry.getValue());
       } else {
         tags.add(entry.getValue());
@@ -526,6 +526,10 @@ public final class KnowledgeRepository implements Closeable {
         Optional.ofNullable(valuesByField.get("summary")),
         List.copyOf(tags),
         List.copyOf(keywords));
+  }
+
+  static boolean isEffectiveTagKey(String key) {
+    return !key.startsWith("\u0000keyword:");
   }
 
   private Optional<String> findFirstChunkTitle(long documentId) throws SQLException {

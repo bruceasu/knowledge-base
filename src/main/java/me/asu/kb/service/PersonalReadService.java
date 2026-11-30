@@ -7,6 +7,7 @@ import java.nio.file.Path;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Base64;
+import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -58,15 +59,15 @@ final class PersonalReadService {
     long internal = ((Number) row.get("document_id")).longValue();
     var document = repository.findDocumentById(internal).orElseThrow(() -> new Failure(404, "NOT_FOUND"));
     var article = repository.findArticleById(internal).orElseThrow(() -> new Failure(404, "NOT_FOUND"));
-    var metadata = repository.findEffectiveDocumentMetadata(internal);
-    String title = metadata.title().map(KnowledgeRepository.EffectiveMetadataValue::value).orElse("资料");
+    var metadata = article.metadata();
+    String title = metadata.title().orElse("资料");
     Map<String, Object> item = new LinkedHashMap<>();
     item.put("documentId", row.get("id"));
     item.put("revision", "rev_" + article.currentRevision().revisionNumber() + "_" + document.hash());
     item.put("contentHash", "sha256:" + document.hash());
     item.put("title", title); item.put("format", row.get("format"));
     item.put("collectionIds", List.of(row.get("collection_id")));
-    item.put("tags", metadata.tags().stream().map(KnowledgeRepository.EffectiveMetadataValue::value).toList());
+    item.put("tags", metadata.tags());
     item.put("updatedAt", article.currentRevision().createdAt().toString());
     item.put("source", Map.of("kind", row.get("source_kind"), "displayName", title,
         "url", origin + "/webui/documents/" + row.get("id")));
@@ -96,20 +97,19 @@ final class PersonalReadService {
     mapExisting();
     var allowed = new LinkedHashMap<Long, Map<String, Object>>();
     int staleCount = 0;
-    for (var candidate : catalog.query("SELECT * FROM personal_documents WHERE deleted=0 AND document_id IS NOT NULL")) {
+    Collection<String> permittedCollections = collections;
+    if (collections.isEmpty()) {
+      permittedCollections = caller.allows("*") ? null : caller.collections();
+    }
+    for (var candidate : catalog.searchCandidates(permittedCollections, formats, tags)) {
       interrupted();
-      if (!caller.allows((String) candidate.get("collection_id"))
-          || (!collections.isEmpty() && !collections.contains(candidate.get("collection_id")))
-          || (!formats.isEmpty() && !formats.contains(candidate.get("format")))) continue;
-      try {
-        row((String) candidate.get("id"), caller);
-        var item = metadata(candidate);
-        var date = Instant.parse((String) item.get("updatedAt"));
+      // Stored ISO instants have variable fractional precision. Compare them at nanosecond precision.
+      if (from != null || before != null) {
+        var date = Instant.parse((String) candidate.get("revision_time"));
         if (from != null && date.isBefore(from) || before != null && !date.isBefore(before)) continue;
-        if (!tags.isEmpty() && ((List<?>) item.get("tags")).stream().noneMatch(tags::contains)) continue;
-        allowed.put(((Number) candidate.get("document_id")).longValue(), item);
-        if ("stale".equals(item.get("freshness"))) staleCount++;
-      } catch (Failure missing) { if (missing.status() != 404) throw missing; }
+      }
+      allowed.put(((Number) candidate.get("document_id")).longValue(), candidate);
+      if (!"INDEXED".equals(candidate.get("projection_state"))) staleCount++;
     }
     // Permissions and all filters are applied inside Lucene before top-k truncation.
     var hits = index.search(query, 5001, null, List.of(), allowed.keySet());
@@ -122,7 +122,8 @@ final class PersonalReadService {
     for (var hit : hits) {
       if (!seen.add(hit.documentId())) continue;
       if (results.size() == limit) { more = true; break; }
-      var item = new LinkedHashMap<>(allowed.get(hit.documentId()));
+      interrupted();
+      var item = metadata(allowed.get(hit.documentId()));
       item.put("excerpt", slice(hit.snippet(), 0, excerpt)); item.put("location", location());
       results.add(item);
     }
