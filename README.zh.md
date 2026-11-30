@@ -42,16 +42,18 @@ curl http://127.0.0.1:8080/api/ready
 - 使用页：<http://127.0.0.1:8080/>
 - 管理页：<http://127.0.0.1:8080/webui/manage.html>
 
-首次导入与搜索（`root` 必须位于配置的 `workspace_root` 内）：
+等待 `/api/ready` 返回 HTTP 200 后，在 `config.toml` 所在目录另开 PowerShell。使用上面的 `echo` 配置，创建一份示例文件，导入后用只出现在正文里的词查找来源。
 
-```bash
-curl -X POST http://127.0.0.1:8080/api/ingest/dir \
-  -H 'Content-Type: application/json' \
-  -d '{"root":"docs"}'
-curl -G http://127.0.0.1:8080/api/knowledge/search \
-  --data-urlencode 'query=workspace' \
-  --data-urlencode 'limit=10'
+```powershell
+New-Item -ItemType Directory -Force service-workspace/docs | Out-Null
+Set-Content -Path service-workspace/docs/first-import.md -Encoding utf8 -Value '# First import', '', 'The marker is kbquartzfox.'
+$api = 'http://127.0.0.1:8080/api'
+Invoke-RestMethod -Method Post -Uri "$api/ingest/dir" -ContentType 'application/json' -Body '{"root":"docs"}'
+$result = Invoke-RestMethod -Method Post -Uri "$api/ask" -ContentType 'application/json' -Body '{"question":"kbquartzfox","topK":1}'
+$result.sources | Select-Object path, snippet
 ```
+
+输出应有一行，路径以 `first-import.md` 结尾，摘要含有 `kbquartzfox`。此流程使用文档问答接口搜索已导入的正文。`/api/knowledge/search` 用于检索工程知识对象。
 
 完整步骤、Linux/Windows 部署、配置、API、个人资料收集、备份升级与排障见 [用户与部署手册](docs/user-guide.zh.md)。
 

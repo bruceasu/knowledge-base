@@ -10,6 +10,10 @@ The repository MUST provide a canonical quick-start path that states prerequisit
 - **WHEN** a user follows the quick-start instructions with a writable workspace root and valid local toolchain
 - **THEN** the documented commands lead to the `/api` service and bundled WebUI and identify how to verify both liveness and readiness
 
+#### Scenario: New user finds their first imported document
+- **WHEN** a user follows the quick start from a ready, newly initialized workspace using the local echo provider
+- **THEN** they can create a sample file, import its directory, query a word found only in its body, and identify the filename and matching excerpt in the returned document sources
+
 ### Requirement: Deployment boundaries are explicit
 The operations guide MUST document the supported foreground Java process, required filesystem ownership, configuration handling, health probes, graceful shutdown, backup unit, upgrade sequence, and access-boundary assumptions. It MUST NOT present built-in authentication, TLS, remote MCP, clustering, containers, or a particular service manager as supported product behavior unless the repository implements them.
 

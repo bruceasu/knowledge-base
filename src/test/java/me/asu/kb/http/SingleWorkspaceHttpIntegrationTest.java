@@ -14,6 +14,7 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.time.Duration;
@@ -156,6 +157,33 @@ class SingleWorkspaceHttpIntegrationTest {
 
     assertTrue(failure.getMessage().contains("--server-workspace"));
     assertFalse(java.nio.file.Files.exists(root));
+  }
+
+  @Test
+  void firstDirectoryImportReturnsTheSampleFileAsAnAskSource() throws Exception {
+    Path root = tempDirectory.resolve("service-workspace");
+    int port = freePort();
+    try (SingleWorkspaceHttpApp app = new SingleWorkspaceHttpApp(openProductionService(root), port)) {
+      app.start();
+      HttpClient client = HttpClient.newHttpClient();
+      waitForHealth(client, port);
+      assertEquals(200, get(client, port, "/api/ready").statusCode());
+
+      Path file = Files.createDirectories(root.resolve("docs")).resolve("first-import.md");
+      Files.writeString(file, "# First import\n\nThe marker is kbquartzfox.\n");
+      HttpResponse<String> ingested = postJson(client, port, "/api/ingest/dir", Map.of("root", "docs"));
+      assertEquals(200, ingested.statusCode(), ingested.body());
+
+      HttpResponse<String> answer = postJson(client, port, "/api/ask",
+          Map.of("question", "kbquartzfox", "topK", 1));
+      assertEquals(200, answer.statusCode(), answer.body());
+      Map<?, ?> body = OKJSON.toJson(answer.body(), Map.class, OKJSON.OPTIONS_DIRECT_ACCESS_PROPERTY_ENABLE);
+      List<?> sources = (List<?>) body.get("sources");
+      assertEquals(1, sources.size(), answer.body());
+      Map<?, ?> source = (Map<?, ?>) sources.get(0);
+      assertTrue(Path.of((String) source.get("path")).endsWith(Path.of("docs", "first-import.md")));
+      assertTrue(((String) source.get("snippet")).contains("kbquartzfox"), answer.body());
+    }
   }
 
   @Test

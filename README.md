@@ -11,10 +11,10 @@ Requirements: JDK 17+, Maven 3.9+, and an empty writable workspace directory.
 ```bash
 mvn clean package
 cp config-example.toml config.toml
-java -jar target/knowledge-base-1.0.0-SNAPSHOT.jar --config config.toml
+java -jar target/knowledge-base-1.0.0-SNAPSHOT.jar --config config.toml --llm-provider echo
 ```
 
-Minimum configuration:
+The commands above use these effective settings:
 
 ```toml
 workspace_root = "./service-workspace"
@@ -32,16 +32,18 @@ curl http://127.0.0.1:8080/api/ready
 - WebUI: <http://127.0.0.1:8080/>
 - Management: <http://127.0.0.1:8080/webui/manage.html>
 
-Import a directory and search it through the workspace-free API:
+Once readiness returns HTTP 200, open a second shell in the directory containing `config.toml`. Create a sample file, import it, and search for a word that appears only in its body:
 
 ```bash
-curl -X POST http://127.0.0.1:8080/api/ingest/dir \
-  -H 'Content-Type: application/json' \
-  -d '{"root":"docs"}'
-curl -G http://127.0.0.1:8080/api/knowledge/search \
-  --data-urlencode 'query=workspace' \
-  --data-urlencode 'limit=10'
+mkdir -p service-workspace/docs
+printf '%s\n' '# First import' '' 'The marker is kbquartzfox.' > service-workspace/docs/first-import.md
+curl -fsS -X POST http://127.0.0.1:8080/api/ingest/dir \
+  -H 'Content-Type: application/json' -d '{"root":"docs"}'
+curl -fsS -X POST http://127.0.0.1:8080/api/ask \
+  -H 'Content-Type: application/json' -d '{"question":"kbquartzfox","topK":1}'
 ```
+
+In the second response, `sources[0].path` should end with `first-import.md` and its `snippet` should contain `kbquartzfox`. The echo provider runs locally. For imported files, `/api/ask` searches the document index. The WebUI uses `/api/knowledge/search` for engineering knowledge objects.
 
 The ingestion path must be inside the configured workspace. The [Chinese user
 and deployment guide](docs/user-guide.zh.md) covers configuration, daily usage,

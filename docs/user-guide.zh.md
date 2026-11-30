@@ -111,17 +111,31 @@ curl http://127.0.0.1:8080/api/ready
 
 ### 第一次导入与搜索
 
-管理页可以导入文件或目录。HTTP 示例中的 `root` 是 workspace 内的相对目录；先把待导入内容放入 `workspace_root/docs`，再执行：
+等待 `/api/ready` 返回 HTTP 200 后，在 `config.toml` 所在目录另开终端。下面使用前述 `./service-workspace` 和本地 `echo` 配置。`root` 相对于服务的工作区，示例关键词只出现在 Markdown 正文中。
+
+Linux/macOS 可执行以下命令。
 
 ```bash
-curl -X POST http://127.0.0.1:8080/api/ingest/dir \
-  -H 'Content-Type: application/json' \
-  -d '{"root":"docs"}'
-
-curl -G http://127.0.0.1:8080/api/knowledge/search \
-  --data-urlencode 'query=workspace' \
-  --data-urlencode 'limit=10'
+mkdir -p service-workspace/docs
+printf '%s\n' '# First import' '' 'The marker is kbquartzfox.' > service-workspace/docs/first-import.md
+curl -fsS -X POST http://127.0.0.1:8080/api/ingest/dir \
+  -H 'Content-Type: application/json' -d '{"root":"docs"}'
+curl -fsS -X POST http://127.0.0.1:8080/api/ask \
+  -H 'Content-Type: application/json' -d '{"question":"kbquartzfox","topK":1}'
 ```
+
+PowerShell 可执行以下命令。
+
+```powershell
+New-Item -ItemType Directory -Force service-workspace/docs | Out-Null
+Set-Content -Path service-workspace/docs/first-import.md -Encoding utf8 -Value '# First import', '', 'The marker is kbquartzfox.'
+$api = 'http://127.0.0.1:8080/api'
+Invoke-RestMethod -Method Post -Uri "$api/ingest/dir" -ContentType 'application/json' -Body '{"root":"docs"}'
+$result = Invoke-RestMethod -Method Post -Uri "$api/ask" -ContentType 'application/json' -Body '{"question":"kbquartzfox","topK":1}'
+$result.sources | Select-Object path, snippet
+```
+
+导入请求返回 `ok: true`。问答响应的 `sources[0].path` 应以 `first-import.md` 结尾，`snippet` 中应有 `kbquartzfox`。这两个字段可验证文档索引已经能搜到刚导入的正文。工程知识对象使用另一条检索入口 `/api/knowledge/search`。
 
 ## 4. 配置参考
 
