@@ -394,3 +394,17 @@ SQLite 是业务状态权威，Lucene 可重建。维护清理使用 `POST /api/
 - [单工作区服务说明](single-workspace-service.md)
 - [文章编辑说明](article-editing.md)
 - [配置示例](../config-example.toml)
+
+### 文件问答的语义检索
+
+在服务使用的 TOML 中设置本机已安装的 Ollama 向量模型并重启。例如：
+
+```toml
+embedding_model = "bge-m3"
+embedding_url = "http://localhost:11434/api/embeddings"
+embedding_min_cosine = 0.70
+```
+
+模型名留空时使用全文检索。启用后，普通文档导入会将片段发送到配置的向量端点；问题也会发送到同一端点。已有文档或更换模型后，可通过 `POST /api/index/rebuild` 重建索引并补算向量。个人知识库专用导入维持本地处理。
+
+`/api/ask` 独立检索全文和语义候选。语义阈值可设为大于 0 且不超过 1 的数值。一般问题采用语义 60%、全文 40%，含错误码、路径或完整类名的问题采用语义 25%、全文 75%。两路按片段排名合并，取请求指定的 topK。向量服务不可用时仍可全文问答。建议用真实同义问法和无答案问题校准当前模型的阈值。

@@ -49,3 +49,8 @@ personal_storage_quota_bytes = 0
 #
 # Configuration precedence: CLI > system environment > ~/.config/knowledge/env
 # > TOML > program defaults. See env.example for the env-file format.
+
+# Set to an installed Ollama embedding model to enable hybrid document ask.
+# embedding_model = "bge-m3"
+# embedding_url = "http://localhost:11434/api/embeddings"
+# embedding_min_cosine = 0.70

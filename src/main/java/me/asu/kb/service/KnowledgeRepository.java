@@ -15,6 +15,10 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Comparator;
+import java.util.PriorityQueue;
+import me.asu.kb.embedding.EmbeddingVector;
+import me.asu.kb.search.SearchHit;
 
 public final class KnowledgeRepository implements Closeable {
 
@@ -1049,6 +1053,59 @@ public final class KnowledgeRepository implements Closeable {
       }
     }
     return rows;
+  }
+
+  List<SearchHit> semanticHits(EmbeddingVector query, double minimumCosine, int depth) throws SQLException {
+    float[] values = query.values();
+    double normSquared = 0;
+    for (double value : values) normSquared += value * value;
+    if (!(normSquared > 0) || !Double.isFinite(normSquared)) return List.of();
+    double queryNorm = Math.sqrt(normSquared);
+    Comparator<SearchHit> ranking = Comparator.comparingDouble(SearchHit::score).reversed()
+        .thenComparingLong(SearchHit::chunkId);
+    PriorityQueue<SearchHit> best = new PriorityQueue<>(ranking.reversed());
+    try (PreparedStatement ps = readConnection().prepareStatement("""
+        SELECT e.chunk_id, e.vector_json, c.chunk_no, c.title, substr(c.content, 1, 400) AS snippet,
+               d.id AS document_id, d.path, d.summary
+        FROM chunk_embeddings e JOIN chunks c ON c.id = e.chunk_id
+        JOIN documents d ON d.id = c.document_id
+        LEFT JOIN workspace_roots r ON r.path = d.root_path
+        WHERE e.embedding_model = ? AND e.vector_dim = ? AND (r.lifecycle IS NULL OR r.lifecycle = 'active')
+        """)) {
+      ps.setString(1, query.model());
+      ps.setInt(2, values.length);
+      try (ResultSet rows = ps.executeQuery()) {
+        while (rows.next()) {
+          double score = cosine(values, queryNorm, rows.getString("vector_json"));
+          if (!(score >= minimumCosine)) continue;
+          SearchHit hit = new SearchHit(rows.getLong("document_id"), rows.getLong("chunk_id"),
+              rows.getString("path"), rows.getString("title"), rows.getInt("chunk_no"), rows.getString("snippet"),
+              rows.getString("summary"), (float) score, List.of());
+          best.add(hit);
+          if (best.size() > depth) best.remove();
+        }
+      }
+    }
+    return best.stream().sorted(ranking).toList();
+  }
+
+  private static double cosine(float[] query, double queryNorm, String json) {
+    String array = json.trim();
+    if (!array.startsWith("[") || !array.endsWith("]")) return Double.NaN;
+    String[] components = array.substring(1, array.length() - 1).split(",", -1);
+    if (components.length != query.length) return Double.NaN;
+    double dot = 0;
+    double squared = 0;
+    try {
+      for (int i = 0; i < query.length; i++) {
+        double value = Float.parseFloat(components[i].trim());
+        dot += query[i] * value;
+        squared += value * value;
+      }
+    } catch (NumberFormatException malformed) {
+      return Double.NaN;
+    }
+    return dot / (queryNorm * Math.sqrt(squared));
   }
 
   void upsertChunkEmbedding(

@@ -21,6 +21,8 @@ import me.asu.kb.llm.LlmClientFactory;
 import me.asu.kb.llm.LlmProviderSettings;
 import me.asu.kb.llm.ModelConfig;
 import me.asu.kb.service.KnowledgeBase;
+import me.asu.kb.embedding.EmbeddingClient;
+import me.asu.kb.embedding.OllamaEmbeddingClient;
 
 /** Shared configuration and production composition entry point for the HTTP launcher. */
 public final class SingleWorkspaceLauncher {
@@ -85,7 +87,9 @@ public final class SingleWorkspaceLauncher {
         httpPort(values, resolvedSources),
         virtualProjectSyncInterval(values, resolvedSources),
         virtualProjectSyncConcurrency(values, resolvedSources),
-        PersonalKnowledgeSettings.parse(values, resolvedSources));
+        PersonalKnowledgeSettings.parse(values, resolvedSources),
+        configured(values, "embedding_model"), configured(values, "embedding_url"),
+        minimumCosine(values, resolvedSources));
   }
 
   public static SingleWorkspaceKnowledgeService open(Configuration configuration) throws Exception {
@@ -101,7 +105,10 @@ public final class SingleWorkspaceLauncher {
 
   private static SingleWorkspaceDocumentApplication openDocuments(
       Configuration configuration, LlmClient llm, Path documentPath) throws Exception {
-    KnowledgeBase knowledgeBase = new KnowledgeBase(documentPath, llm);
+    EmbeddingClient embeddings = configuration.embeddingModel().isBlank()
+        ? EmbeddingClient.disabled()
+        : new OllamaEmbeddingClient(configuration.embeddingUrl(), configuration.embeddingModel());
+    KnowledgeBase knowledgeBase = new KnowledgeBase(documentPath, llm, embeddings, configuration.minimumCosine());
     try {
       if (configuration.personalKnowledge().enabled()) knowledgeBase.initializePersonalService(configuration.personalKnowledge());
       return new KnowledgeBaseDocumentApplication(configuration.service().workspaceRoot(), knowledgeBase);
@@ -462,6 +469,16 @@ public final class SingleWorkspaceLauncher {
     }
   }
 
+  private static double minimumCosine(Map<String, String> values, Map<String, String> sources) {
+    try {
+      double value = Double.parseDouble(configured(values, "embedding_min_cosine"));
+      if (Double.isFinite(value) && value > 0 && value <= 1) return value;
+    } catch (NumberFormatException ignored) {
+      // Report the configuration key and source below.
+    }
+    throw invalidSetting("embedding_min_cosine", sources, "must be greater than zero and at most one");
+  }
+
   private static String configured(Map<String, String> values, String key) {
     String value = values.get(key);
     return value == null
@@ -490,7 +507,15 @@ public final class SingleWorkspaceLauncher {
       int httpPort,
       Duration virtualProjectSyncInterval,
       int virtualProjectSyncConcurrency,
-      PersonalKnowledgeSettings personalKnowledge) {
+      PersonalKnowledgeSettings personalKnowledge,
+      String embeddingModel, String embeddingUrl, double minimumCosine) {
+    public Configuration(SingleWorkspaceServiceConfig service, LlmProviderSettings llm,
+        SingleWorkspaceKnowledgeService.ToolProfiles tools, int httpPort, Duration virtualProjectSyncInterval,
+        int virtualProjectSyncConcurrency, PersonalKnowledgeSettings personalKnowledge) {
+      this(service, llm, tools, httpPort, virtualProjectSyncInterval, virtualProjectSyncConcurrency,
+          personalKnowledge, "", "http://localhost:11434/api/embeddings", 0.70);
+    }
+
     public Configuration(
         SingleWorkspaceServiceConfig service,
         LlmProviderSettings llm,

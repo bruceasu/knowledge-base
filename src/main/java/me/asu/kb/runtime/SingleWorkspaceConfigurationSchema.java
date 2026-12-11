@@ -15,6 +15,9 @@ final class SingleWorkspaceConfigurationSchema {
     add(settings, "workspace_root", "path", null, true, false, false);
     add(settings, "port", "integer", "8080", false, false, false);
     add(settings, "llm_provider", "provider", "ollama", false, false, false);
+    add(settings, "embedding_model", "string", "", false, false, false);
+    add(settings, "embedding_url", "url", "http://localhost:11434/api/embeddings", false, false, false);
+    add(settings, "embedding_min_cosine", "number", "0.70", false, false, false);
     add(settings, "model", "string", "qwen3:4b", false, false, false);
     add(settings, "ollama_url", "url", "http://localhost:11434/api/generate", false, false, false);
     add(settings, "openai_url", "url", "https://api.openai.com/v1/chat/completions", false, false, false);

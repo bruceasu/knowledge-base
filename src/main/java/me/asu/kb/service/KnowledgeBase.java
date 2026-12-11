@@ -24,6 +24,7 @@ import java.time.Instant;
 import me.asu.kb.ask.AskResponse;
 import me.asu.kb.ask.SourceReference;
 import me.asu.kb.embedding.EmbeddingClient;
+import me.asu.kb.embedding.EmbeddingVector;
 import me.asu.kb.ingest.Chunk;
 import me.asu.kb.ingest.OrgMetadataExtractor;
 import me.asu.kb.ingest.HtmlMetadataExtractor;
@@ -52,6 +53,7 @@ public final class KnowledgeBase implements AutoCloseable {
   private final SummaryService summaryService;
   private final LlmClient llmClient;
   private final EmbeddingClient embeddingClient;
+  private final double minimumCosine;
   private PersonalCatalog personalCatalog;
   private PersonalKnowledgeService personalService;
 
@@ -104,6 +106,18 @@ public final class KnowledgeBase implements AutoCloseable {
 
   KnowledgeBase(Path workspaceDir, LlmClient llmClient, EmbeddingClient embeddingClient,
       IndexFactory indexFactory) throws Exception {
+    this(workspaceDir, llmClient, embeddingClient, indexFactory, 0.70);
+  }
+
+  public KnowledgeBase(Path workspaceDir, LlmClient llmClient, EmbeddingClient embeddingClient,
+      double minimumCosine) throws Exception {
+    this(workspaceDir, llmClient, embeddingClient, LuceneSearchIndex::new, minimumCosine);
+  }
+
+  private KnowledgeBase(Path workspaceDir, LlmClient llmClient, EmbeddingClient embeddingClient,
+      IndexFactory indexFactory, double minimumCosine) throws Exception {
+    if (!(minimumCosine > 0 && minimumCosine <= 1)) throw new IllegalArgumentException("invalid minimum cosine");
+    this.minimumCosine = minimumCosine;
     this.workspaceDir = workspaceDir.toAbsolutePath().normalize();
     Files.createDirectories(this.workspaceDir.resolve("data"));
     Files.createDirectories(this.workspaceDir.resolve("index"));
@@ -694,12 +708,35 @@ public final class KnowledgeBase implements AutoCloseable {
         .toList();
   }
 
+  private List<SearchHit> askHits(String question, int topK) throws Exception {
+    if (!embeddingClient.enabled() || topK <= 0 || question == null || question.isBlank()) {
+      return search(question, topK);
+    }
+    int depth = Math.max(20, topK);
+    List<SearchHit> lexical = search(question, depth);
+    EmbeddingVector query;
+    try {
+      query = embeddingClient.embed(question);
+    } catch (RuntimeException unavailable) {
+      return lexical.stream().limit(topK).toList();
+    }
+    List<SearchHit> semantic = repository.semanticHits(query, minimumCosine, depth);
+    if (semantic.isEmpty()) return lexical.stream().limit(topK).toList();
+    List<SearchHit> fused = HybridAskRanking.merge(question, lexical, semantic, topK);
+    List<SearchHit> results = new ArrayList<>();
+    for (SearchHit hit : fused) {
+      results.add(new SearchHit(hit.documentId(), hit.chunkId(), hit.path(), hit.title(), hit.chunkNo(),
+          hit.snippet(), hit.summary(), hit.score(), documentTagsForDocumentId(hit.documentId())));
+    }
+    return results;
+  }
+
   public AskResponse ask(String question, int topK) throws Exception {
     return ask(null, question, topK);
   }
 
   public AskResponse ask(Long sessionId, String question, int topK) throws Exception {
-    List<SearchHit> hits = search(question, topK);
+    List<SearchHit> hits = askHits(question, topK);
     List<SourceReference> sources = new ArrayList<>();
     for (SearchHit hit : hits) {
       sources.add(new SourceReference(
@@ -747,7 +784,9 @@ public final class KnowledgeBase implements AutoCloseable {
                 throw new IllegalStateException(error);
               }
             });
-        maybeStoreEmbedding(chunkRow.id(), chunkRow.content());
+        if (!Path.of(document.path()).normalize().startsWith(workspaceDir.resolve(".kb/personal"))) {
+          maybeStoreEmbedding(chunkRow.id(), chunkRow.content());
+        }
         index.addChunk(document, chunkRow, metadata);
       }
       index.commit();

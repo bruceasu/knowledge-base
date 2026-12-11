@@ -1,6 +1,9 @@
 package me.asu.kb.embedding;
 
 import java.io.IOException;
+import java.util.Map;
+import java.util.List;
+import me.asu.json.OKJSON;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -23,15 +26,7 @@ public final class OllamaEmbeddingClient implements EmbeddingClient {
   @Override
   public EmbeddingVector embed(String text) {
     try {
-      String body =
-          "{"
-              + "\"model\":\""
-              + escape(model)
-              + "\","
-              + "\"prompt\":\""
-              + escape(text)
-              + "\""
-              + "}";
+      String body = OKJSON.stringify(Map.of("model", model, "prompt", text), OKJSON.OPTIONS_STRICT_POLICY);
       HttpRequest request =
           HttpRequest.newBuilder(URI.create(endpoint))
               .timeout(Duration.ofSeconds(60))
@@ -57,29 +52,18 @@ public final class OllamaEmbeddingClient implements EmbeddingClient {
   }
 
   private float[] parseEmbedding(String json) {
-    String token = "\"embedding\":";
-    int index = json.indexOf(token);
-    if (index < 0) {
-      return new float[0];
+    Map<String, Object> parsed = OKJSON.toMap(json, OKJSON.OPTIONS_STRICT_POLICY);
+    if (parsed == null || !(parsed.get("embedding") instanceof List<?> values) || values.isEmpty()) {
+      throw new IllegalArgumentException("Missing Ollama embedding");
     }
-    int start = json.indexOf('[', index);
-    int end = json.indexOf(']', start + 1);
-    if (start < 0 || end < 0) {
-      return new float[0];
+    float[] result = new float[values.size()];
+    int i = 0;
+    for (Object value : values) {
+      if (!(value instanceof Number number) || !Float.isFinite(number.floatValue())) {
+        throw new IllegalArgumentException("Invalid Ollama embedding value");
+      }
+      result[i++] = number.floatValue();
     }
-    String body = json.substring(start + 1, end).trim();
-    if (body.isEmpty()) {
-      return new float[0];
-    }
-    String[] parts = body.split(",");
-    float[] values = new float[parts.length];
-    for (int i = 0; i < parts.length; i++) {
-      values[i] = Float.parseFloat(parts[i].trim());
-    }
-    return values;
-  }
-
-  private String escape(String value) {
-    return value.replace("\\", "\\\\").replace("\"", "\\\"");
+    return result;
   }
 }
