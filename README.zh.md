@@ -4,7 +4,7 @@
 
 `knowledge-base` 是用户自行掌控的个人知识库，采用单工作区并保留工程知识检索能力，提供文档摄取、SQLite 知识投影、Lucene BM25 检索、证据追踪、上下文构建、内置 WebUI 和个人秘书 HTTP API。
 
-启动时如要自动读取配置，将 [config-example.toml](config-example.toml) 保存为 Windows PowerShell 的 `$HOME\.config\knowledge\config.toml`，或 Linux 和 macOS 的 `~/.config/knowledge/config.toml`。不传 `--config`，并保持 `KB_CONFIG` 未设置。同一目录的 `env` 文件也会自动读取。`workspace_root` 没有默认值，可在 TOML、`KB_WORKSPACE_ROOT` 或 `--workspace-root` 中提供。
+启动时会自动读取当前用户配置目录中的 `env` 文件（如存在）。也可通过 `--config` 或 `KB_CONFIG` 指定 TOML 文件。`workspace_root` 没有默认值，可在配置文件中填写，也可通过 `KB_WORKSPACE_ROOT` 或 `--workspace-root` 提供。详见[配置示例](config-example.toml)。
 
 ## 模型与共用记忆
 
@@ -37,6 +37,8 @@ llm_provider = "echo"
 ```bash
 java -jar target/knowledge-base-1.0.0-SNAPSHOT.jar --config config.toml
 ```
+
+要在启动时自动加载配置，请将编辑好的文件保存为 `$HOME\.config\knowledge\config.toml`（Windows PowerShell）或 `~/.config/knowledge/config.toml`（Linux/macOS）。在未设置 `KB_CONFIG` 时，直接运行 `java -jar target/knowledge-base-1.0.0-SNAPSHOT.jar` 即可，无需传入 `--config`。如果移动现有配置文件，建议将 `workspace_root` 写为原工作区的绝对路径，因为相对路径会以配置文件所在目录为基准。
 
 验证并打开界面：
 
@@ -92,6 +94,8 @@ PowerShell 脚本：`scripts\start-maven.ps1`、`scripts\package-with-jre.ps1`�
 MCP 入口已退役。秘书使用 HTTP API 1.0；参见 [接入契约](docs/handoffs/personal-secretary-knowledge-handoff.md)。个人资料模式提供上传、笔记、处理进度与受保护阅读，部署方式见 deploy/personal/。
 
 ## 文档
+
+源码仓库中的 `docs/knowledge-base-ai-memory-review.zh.md` 评估了文件问答、秘书检索和 AI 长期记忆的现状，列出了修复优先级与验收指标。
 
 - [产品介绍与答疑手册](docs/introduction-faq.zh.md)
 - [用户与部署手册](docs/user-guide.zh.md)

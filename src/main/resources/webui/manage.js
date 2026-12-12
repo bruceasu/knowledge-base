@@ -43,19 +43,10 @@ async function requestJson(url, options = {}) {
 function feedback(message, error = false) { $("feedback").textContent = message; $("feedback").classList.toggle("error-text", error); }
 function selectedDocument() { const id = $("documentSelect").value; if (!id) throw new Error("请选择目标文档。"); return id; }
 
-function ensureProjectUi() {
-  if ($("projectSelect")) return;
-  const grid = document.querySelector(".management-grid");
-  const card = document.createElement("section");
-  card.className = "card project-card";
-  card.innerHTML = `<div class="card-head"><div><span class="section-kicker">Projects</span><h2>虚拟项目</h2></div><button id="refreshProjectsBtn" class="ghost" type="button">刷新项目</button></div><label class="field"><span>当前项目</span><select id="projectSelect" aria-label="要查看和同步的虚拟项目"></select></label><div id="projectStatus" class="status-grid" aria-live="polite"></div><div id="projectResources" class="project-resources" aria-live="polite"></div><div class="row"><button id="syncProjectBtn" type="button">同步当前项目</button></div><p id="projectFeedback" class="hint" aria-live="polite">虚拟项目文件仍保存在原始本地路径；此页面只提供查看和显式同步。</p>`;
-  grid.insertBefore(card, grid.children[1] || null);
-}
-
 function setProjectBusy(busy) {
   const button = $("syncProjectBtn");
   if (!button) return;
-  button.disabled = busy;
+  button.disabled = busy || !selectedProjectId;
   button.setAttribute("aria-busy", busy ? "true" : "false");
   button.textContent = busy ? "同步中…" : "同步当前项目";
 }
@@ -63,7 +54,7 @@ function setProjectBusy(busy) {
 function renderProjectStatus(status) {
   const values = [["索引", status.indexStatus || "—"], ["同步", status.syncStatus || "—"], ["开始时间", status.lastSyncStartedAt || "—"], ["完成时间", status.lastSyncCompletedAt || "—"]];
   $("projectStatus").innerHTML = values.map(([label, value]) => `<div><span class="meta-label">${escapeHtml(label)}</span><strong class="meta-value">${escapeHtml(value)}</strong></div>`).join("");
-  $("projectFeedback").textContent = status.lastSyncDiagnostic || "状态已更新；源文件仍保存在原始路径。";
+  $("projectFeedback").textContent = status.lastSyncDiagnostic || "";
 }
 
 function renderProjectResources(resources) {
@@ -73,12 +64,14 @@ function renderProjectResources(resources) {
 }
 
 async function refreshProjectDetails(projectId) {
+  const request = ++requests.project;
+  setProjectBusy(false);
   if (!projectId) {
     $("projectStatus").innerHTML = '<p class="empty-state compact">暂无虚拟项目。</p>';
     $("projectResources").innerHTML = "";
+    $("projectFeedback").textContent = "";
     return;
   }
-  const request = ++requests.project;
   const [project, status, resources] = await Promise.all([requestJson(api.virtualProject(projectId)), requestJson(api.projectStatus(projectId)), requestJson(api.projectResources(projectId))]);
   if (request !== requests.project || selectedProjectId !== projectId) return;
   renderProjectStatus(status);
@@ -111,10 +104,11 @@ async function syncProject() {
 }
 
 function renderStatus(status) {
-  $("serverState").textContent = status.state || "unknown";
+  const labels = { ready: "就绪", degraded: "降级", failed: "失败", closed: "已关闭" };
+  $("serverState").textContent = labels[status.state] || status.state || "未知";
   $("serverState").className = `state-pill state-${escapeHtml(status.state || "unknown")}`;
   const freshness = status.freshness || {};
-  const items = [["就绪", status.ready === true ? "yes" : "no"], ["队列", status.queueDepth ?? 0], ["业务检查点", freshness.businessCheckpoint ?? "—"], ["投影检查点", freshness.projectionCheckpoint ?? "—"]];
+  const items = [["就绪", status.ready === true ? "是" : "否"], ["队列", status.queueDepth ?? 0], ["业务检查点", freshness.businessCheckpoint ?? "—"], ["投影检查点", freshness.projectionCheckpoint ?? "—"]];
   $("serviceStatus").innerHTML = items.map(([label, value]) => `<div><span class="meta-label">${escapeHtml(label)}</span><strong class="meta-value">${escapeHtml(value)}</strong></div>`).join("");
 }
 async function refresh({ roots = true } = {}) { const request = ++requests.refresh; const status = await requestJson(api.status); if (request !== requests.refresh) return; renderStatus(status); if (roots) await refreshRoots(); if (request !== requests.refresh) return; await refreshDocuments(); if (request !== requests.refresh) return; await refreshProjects(); }
@@ -294,7 +288,6 @@ for (const [button, delta] of [["prevDocuments", -1], ["nextDocuments", 1]]) {
 $("refreshDocumentsBtn").addEventListener("click", () => refreshDocuments().then(() => feedback("文档已刷新。")).catch((error) => feedback(error.message, true)));
 $("documentSelect").addEventListener("change", () => inspectDocument().catch((error) => feedback(error.message, true)));
 $("metadataForm").addEventListener("submit", (event) => saveMetadata(event).catch((error) => feedback(error.message, true)));
-ensureProjectUi();
 $("refreshProjectsBtn").addEventListener("click", () => refreshProjects().then(() => feedback("虚拟项目已刷新。")).catch((error) => feedback(error.message, true)));
 $("projectSelect").addEventListener("change", () => {
   selectedProjectId = $("projectSelect").value;

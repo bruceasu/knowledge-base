@@ -27,6 +27,11 @@ TBD - created by archiving change webui-editorial-redesign. Update Purpose after
 - **THEN** 管理页提供进入「文件问答」的链接，使用页优先打开该模式，并将「工程知识检索」作为独立选项
 - **AND** 用户提交正文关键词后可以查看回答所引用的文件路径和片段
 
+#### Scenario: 刷新管理页后打开文件问答
+
+- **WHEN** 用户在管理页维护已导入的文档，或刷新管理页后返回
+- **THEN** 仍可通过常驻的「打开文件问答」入口进入文件问答模式
+
 #### Scenario: 用户在管理页维护内容
 
 - **WHEN** 用户选择工作区并上传文件或同步目录

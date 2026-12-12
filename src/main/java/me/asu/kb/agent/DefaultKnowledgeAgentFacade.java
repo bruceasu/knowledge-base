@@ -345,9 +345,7 @@ public final class DefaultKnowledgeAgentFacade implements KnowledgeAgentFacade {
       Integer endLine) {
     return new AgentToolValues.Source(
         source.system(),
-        virtualProjectId == null
-            ? relativePath(workspaceId, source.locator())
-            : virtualProjectPath(virtualProjectId, source.locator()),
+        sourcePath(workspaceId, virtualProjectId, source),
         startLine,
         endLine);
   }
@@ -365,13 +363,21 @@ public final class DefaultKnowledgeAgentFacade implements KnowledgeAgentFacade {
                 new AgentToolValues.Evidence(
                     item.type().name(),
                     item.source().system(),
-                    virtualProjectId == null
-                        ? relativePath(workspaceId, item.source().locator())
-                        : virtualProjectPath(virtualProjectId, item.source().locator()),
+                    sourcePath(workspaceId, virtualProjectId, item.source()),
                     null,
                     null,
                     item.location()))
         .toList();
+  }
+
+  private String sourcePath(String workspaceId, String virtualProjectId, SourceRef source) {
+    String locator = source.locator();
+    if (virtualProjectId != null) return virtualProjectPath(virtualProjectId, locator);
+    String workspacePrefix = workspaceId + ":";
+    if ("engineering-workspace".equals(source.system()) && locator.startsWith(workspacePrefix)) {
+      locator = locator.substring(workspacePrefix.length());
+    }
+    return relativePath(workspaceId, locator);
   }
 
   private static String virtualProjectPath(String projectId, String rawPath) {

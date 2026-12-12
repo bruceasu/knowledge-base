@@ -1,5 +1,6 @@
 package me.asu.kb.runtime;
 
+import java.io.File;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -79,7 +80,8 @@ public final class SingleWorkspaceLauncher {
     Map<String, String> values = stringValues(toml);
     overlayCli(values, resolvedSources, args);
     LlmProviderSettings llm = llmConfiguration(values, resolvedSources);
-    SingleWorkspaceKnowledgeService.ToolProfiles tools = toolProfiles(values, resolvedSources);
+    SingleWorkspaceKnowledgeService.ToolProfiles tools =
+        toolProfiles(values, resolvedSources, systemEnvironment);
     return new Configuration(
         service,
         llm,
@@ -408,10 +410,20 @@ public final class SingleWorkspaceLauncher {
   }
 
   private static SingleWorkspaceKnowledgeService.ToolProfiles toolProfiles(
-      Map<String, String> values, Map<String, String> sources) {
+      Map<String, String> values, Map<String, String> sources, Map<String, String> environment) {
+    boolean windows = File.separatorChar == '\\';
+    String path = windows
+        ? environment.entrySet().stream()
+            .filter(entry -> "PATH".equalsIgnoreCase(entry.getKey()))
+            .map(Map.Entry::getValue)
+            .findFirst().orElse("")
+        : environment.getOrDefault("PATH", "");
     String ripgrep = absoluteExecutable(values.get("ripgrep_executable"), "ripgrep_executable", sources);
     String ctags = absoluteExecutable(values.get("ctags_executable"), "ctags_executable", sources);
     String git = absoluteExecutable(values.get("git_executable"), "git_executable", sources);
+    if (ripgrep == null) ripgrep = findOnPath(path, windows ? "rg.exe" : "rg");
+    if (ctags == null) ctags = findOnPath(path, windows ? "ctags.exe" : "ctags");
+    if (git == null) git = findOnPath(path, windows ? "git.exe" : "git");
     RipgrepCodeSearchAdapter.Settings rgProfile = ripgrep == null
         ? RipgrepCodeSearchAdapter.Settings.unavailable()
         : new RipgrepCodeSearchAdapter.Settings(ripgrep, 512, 64, 3, 200, 4_096, 1_048_576, Duration.ofSeconds(5));
@@ -419,6 +431,25 @@ public final class SingleWorkspaceLauncher {
         rgProfile,
         ctags == null ? CtagsSymbolExtractor.Settings.unavailable() : CtagsSymbolExtractor.Settings.defaults(ctags),
         git == null ? GitEvidenceSettings.unavailable() : GitEvidenceSettings.defaults(git));
+  }
+
+  private static String findOnPath(String path, String executable) {
+    for (String entry : path.split(File.pathSeparator)) {
+      if (entry.length() >= 2 && entry.startsWith("\"") && entry.endsWith("\"")) {
+        entry = entry.substring(1, entry.length() - 1);
+      }
+      try {
+        Path directory = Path.of(entry);
+        if (!directory.isAbsolute()) continue;
+        Path candidate = directory.resolve(executable);
+        if (Files.isRegularFile(candidate) && Files.isExecutable(candidate)) {
+          return candidate.toString();
+        }
+      } catch (InvalidPathException ignored) {
+        // A malformed PATH entry does not prevent searching the remaining directories.
+      }
+    }
+    return null;
   }
 
   private static int httpPort(Map<String, String> values, Map<String, String> sources) {

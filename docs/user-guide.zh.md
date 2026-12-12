@@ -162,13 +162,13 @@ $result.sources | Select-Object path, snippet
 | `deepseek_url` | `https://api.deepseek.com/chat/completions` | DeepSeek 请求端点 |
 | `deepseek_model` | `deepseek-flash` | DeepSeek 模型 |
 | `deepseek_api_key` | 未设置 | 可通过 `DEEPSEEK_API_KEY` 提供 |
-| `ripgrep_executable` | 未启用 | ripgrep 绝对路径 |
-| `ctags_executable` | 未启用 | Universal Ctags 绝对路径 |
-| `git_executable` | 未启用 | Git 绝对路径 |
+| `ripgrep_executable` | 从 `PATH` 查找 `rg` | ripgrep 绝对路径 |
+| `ctags_executable` | 从 `PATH` 查找 `ctags` | Universal Ctags 绝对路径 |
+| `git_executable` | 从 `PATH` 查找 `git` | Git 绝对路径 |
 | `virtual_project_sync_interval` / `--virtual-project-sync-interval` | 未启用 | ISO-8601 fixed delay，`PT1M` 至 `P1D` |
 | `virtual_project_sync_concurrency` / `--virtual-project-sync-concurrency` | `2` | 定时同步并发数，1–32 |
 
-外部工具也可使用对应的 CLI 形式 `--ripgrep-executable`、`--ctags-executable` 和 `--git-executable`；启用时必须提供绝对路径，服务不会从 `PATH` 自动发现。
+外部工具也可使用对应的 CLI 形式 `--ripgrep-executable`、`--ctags-executable` 和 `--git-executable`。显式路径必须是绝对路径。配置为空时，服务启动时按进程 `PATH` 中的绝对目录顺序查找可执行文件，Windows 使用 `.exe`。找不到时，对应工具报告不可用。
 
 使用 DeepSeek 时，在 TOML 中设置 `llm_provider = "deepseek"`，再在系统环境或 `~/.config/knowledge/env` 中设置 `DEEPSEEK_API_KEY`。端点和模型可省略，默认值见上表及 [DeepSeek 官方 API 文档](https://api-docs.deepseek.com/api/create-chat-completion/)。
 
@@ -393,7 +393,7 @@ SQLite 是业务状态权威，Lucene 可重建。维护清理使用 `POST /api/
 | health 正常、ready 503 | 查看 status，检查权限、SQLite 和 projection/index recovery |
 | workspace 被拒绝 | 使用空目录或带有效 marker 的当前格式目录 |
 | LLM 失败 | 检查 provider/URL/model/key；先用 `echo` 验证其他路径 |
-| code search/symbol 不可用 | 配置 ripgrep/Ctags 绝对路径；不会从 PATH 自动发现 |
+| code search/symbol 不可用 | 检查服务进程的 `PATH`，或配置 ripgrep/Ctags 的绝对路径 |
 | 搜索落后 | 查看 projection freshness，必要时显式 rebuild |
 
 ## 12. 相关文档

@@ -44,7 +44,12 @@ The system MUST provide a production `SingleWorkspaceDocumentApplication` that o
 - **THEN** the adapter rejects it before the document service mutates state
 
 ### Requirement: Production launchers share validated composition inputs
-The HTTP production entry points MUST use one shared launcher factory to load canonical CLI/TOML configuration, construct the configured LLM client and immutable bounded external-tool profiles, and open `SingleWorkspaceKnowledgeService`. The packaged default executable MUST start the HTTP entry point. The former MCP entry is retired by FD-001. CLI values SHALL override matching canonical TOML values, but any obsolete workspace key MUST remain fatal. External-tool executable paths MUST be explicit absolute paths; an unavailable optional tool MUST produce bounded unavailable diagnostics rather than an ambient `PATH` search. Transports MUST NOT duplicate these construction responsibilities or fall back to a legacy CLI/server.
+The HTTP production entry points MUST use one shared launcher factory to load canonical CLI/TOML configuration, construct the configured LLM client and immutable bounded external-tool profiles, and open `SingleWorkspaceKnowledgeService`. The packaged default executable MUST start the HTTP entry point. The former MCP entry is retired by FD-001. CLI values SHALL override matching canonical TOML values, but any obsolete workspace key MUST remain fatal. Explicit external-tool paths MUST be absolute and take precedence. For an omitted or blank path the launcher SHALL check absolute directories in the service process `PATH` in order for `rg`, `ctags`, or `git` (`.exe` on Windows) and store the first executable's absolute path in the tool profile. An unavailable optional tool MUST produce bounded unavailable diagnostics. Transports MUST NOT duplicate these construction responsibilities or fall back to a legacy CLI/server.
+
+#### Scenario: Resolve an optional tool from PATH
+- **WHEN** the optional tool path is blank and the process `PATH` contains the executable
+- **THEN** the tool profile uses the first executable found in an absolute directory
+- **AND** an explicit absolute tool path takes precedence when provided.
 
 #### Scenario: Start HTTP from the executable jar
 - **WHEN** the operator starts the packaged jar with valid canonical configuration

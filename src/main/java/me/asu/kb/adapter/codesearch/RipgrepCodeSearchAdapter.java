@@ -49,6 +49,7 @@ public final class RipgrepCodeSearchAdapter implements ConstrainedCodeSearcher {
 
   private final Map<String, Path> workspaceRoots;
   private final Settings settings;
+  private final List<String> excludedPathGlobs;
   private final RipgrepProcessLauncher launcher;
 
   /** Uses the documented default ripgrep executable and fixed resource ceilings. */
@@ -61,10 +62,23 @@ public final class RipgrepCodeSearchAdapter implements ConstrainedCodeSearcher {
     this(workspaceRoots, settings, new ProcessBuilderLauncher());
   }
 
+  /** Adds exclusions supplied by the service that owns the workspace layout. */
+  public RipgrepCodeSearchAdapter(
+      Map<String, Path> workspaceRoots, Settings settings, List<String> excludedPathGlobs) {
+    this(workspaceRoots, settings, excludedPathGlobs, new ProcessBuilderLauncher());
+  }
+
   RipgrepCodeSearchAdapter(
       Map<String, Path> workspaceRoots, Settings settings, RipgrepProcessLauncher launcher) {
+    this(workspaceRoots, settings, List.of(), launcher);
+  }
+
+  RipgrepCodeSearchAdapter(
+      Map<String, Path> workspaceRoots, Settings settings, List<String> excludedPathGlobs,
+      RipgrepProcessLauncher launcher) {
     this.workspaceRoots = canonicalWorkspaceRoots(workspaceRoots);
     this.settings = Objects.requireNonNull(settings, "settings");
+    this.excludedPathGlobs = List.copyOf(excludedPathGlobs);
     this.launcher = Objects.requireNonNull(launcher, "launcher");
   }
 
@@ -225,6 +239,9 @@ public final class RipgrepCodeSearchAdapter implements ConstrainedCodeSearcher {
     arguments.add("--column");
     arguments.add("--context");
     arguments.add(Integer.toString(plan.contextLines()));
+    for (String excluded : excludedPathGlobs) {
+      arguments.add("--glob=!" + excluded);
+    }
     arguments.add("--");
     arguments.add(plan.literalQuery());
     if (plan.relativeScopes().isEmpty()) {

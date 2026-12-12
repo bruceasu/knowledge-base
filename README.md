@@ -8,7 +8,7 @@
 
 The JAR supports local search out of the box. Text generation starts disabled. Choose `openai`, `deepseek` or `codex-app-server` for generation. Configure an embedding model and its key separately. Managed notes and secretary queries use embeddings only when `personal_embedding_enabled = true`. The personal UI supports explicit saves, source links, confirmation, expiry and version-checked corrections.
 
-For automatic loading, save [config-example.toml](config-example.toml) as `$HOME\.config\knowledge\config.toml` on Windows PowerShell or `~/.config/knowledge/config.toml` on Linux and macOS. Omit `--config` and leave `KB_CONFIG` unset. Supply a workspace root in the file or through `--workspace-root` or `KB_WORKSPACE_ROOT`.
+Use [config-example.toml](config-example.toml) as a starting point. Supply a workspace root in the file or through `--workspace-root` or `KB_WORKSPACE_ROOT`.
 
 See the [model migration and memory guide](docs/shared-agent-memory.zh.md) and the [secretary API contract](docs/handoffs/personal-secretary-knowledge-handoff.md). The examples below select `echo` for a local diagnostic run.
 
@@ -29,6 +29,8 @@ workspace_root = "./service-workspace"
 port = 8080
 llm_provider = "echo"
 ```
+
+To load the configuration automatically at startup, save your edited file as `$HOME\.config\knowledge\config.toml` on Windows (PowerShell) or `~/.config/knowledge/config.toml` on Linux/macOS. With `KB_CONFIG` unset, run `java -jar target/knowledge-base-1.0.0-SNAPSHOT.jar` without `--config`. If you move an existing configuration, use an absolute `workspace_root` to keep using the same workspace.
 
 Verify and open:
 
@@ -71,6 +73,8 @@ personal collection, backup, upgrade, and troubleshooting.
 MCP 入口已退役。秘书使用 HTTP API 1.0；参见 [接入契约](docs/handoffs/personal-secretary-knowledge-handoff.md)。个人资料模式提供上传、笔记、处理进度与受保护阅读，部署方式见 deploy/personal/。
 
 ## Documentation
+
+The source repository includes a Chinese assessment of document Q&A, secretary search, and long-term AI memory in `docs/knowledge-base-ai-memory-review.zh.md`, with proposed fixes and acceptance criteria.
 
 - [Product introduction and FAQ (Chinese)](docs/introduction-faq.zh.md)
 - [User and deployment guide (Chinese)](docs/user-guide.zh.md)

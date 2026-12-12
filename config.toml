@@ -1,0 +1,46 @@
+# Copy to ~/.config/knowledge/config.toml for automatic loading, or pass with --config.
+# Relative paths are resolved from this TOML file.
+# Required, with no application default: the service needs exactly one workspace root.
+workspace_root = "./service-workspace"
+
+# HTTP listener. Defaults to 8080.
+port = 8080
+
+# DeepSeek chat uses DEEPSEEK_API_KEY from the service environment.
+llm_provider = "deepseek"
+
+# OpenAI-compatible provider settings.
+openai_url = "https://api.openai.com/v1/chat/completions"
+openai_model = "gpt-4o-mini"
+openai_api_key = ""
+
+# DeepSeek provider settings.
+deepseek_url = "https://api.deepseek.com/chat/completions"
+deepseek_model = "deepseek-flash"
+deepseek_api_key = "${DEEPSEEK_API_KEY}"
+
+# Optional external tools. Empty means unavailable; configured paths must be absolute.
+ripgrep_executable = ""
+ctags_executable = ""
+git_executable = ""
+
+# Optional scheduled virtual-project sync. Empty disables the scheduler.
+# Supported interval: PT1M through P1D. Concurrency defaults to 4 (range 1–32).
+virtual_project_sync_interval = ""
+virtual_project_sync_concurrency = 4
+
+# Personal collection mode is disabled by default and binds only to loopback.
+http_bind_host = "127.0.0.1"
+personal_knowledge_enabled = "false"
+public_base_url = ""
+secretary_credentials_file = ""
+trusted_proxy_secret_file = ""
+personal_storage_quota_bytes = 0
+
+# Environment overrides use KB_ + the uppercase TOML key, for example KB_PORT=9090.
+# OPENAI_API_KEY and DEEPSEEK_API_KEY also override their matching keys.
+# TOML values may expand environment variables. The referenced name must be defined:
+# openai_api_key = "${OPENAI_API_KEY}"
+#
+# Configuration precedence: CLI > system environment > ~/.config/knowledge/env
+# > TOML > program defaults. See env.example for the env-file format.

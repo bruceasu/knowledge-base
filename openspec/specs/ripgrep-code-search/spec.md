@@ -21,6 +21,11 @@ The system SHALL expose code text search through one request/response operation.
 
 The Adapter MUST invoke ripgrep with a parameterized process API and MUST NOT invoke a shell or concatenate caller-controlled text into a command string. It MUST search only under the validated workspace root, apply the confirmed ignore/hidden-file policy, and return normalized workspace-relative paths only.
 
+#### Scenario: Search while the single-workspace service holds its index locks
+
+- **WHEN** engineering knowledge retrieval searches the workspace while its Lucene indexes are open
+- **THEN** the search excludes the service-owned engineering, virtual project, and document index lock files and can return matches from other workspace files.
+
 #### Scenario: Treat command-shaped query text as literal search data
 
 - **WHEN** a caller supplies a query containing shell metacharacters or flag-like text

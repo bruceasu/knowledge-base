@@ -5,8 +5,10 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.io.File;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.PosixFilePermissions;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
@@ -16,7 +18,7 @@ class SingleWorkspaceLauncherTest {
   @TempDir Path temporaryDirectory;
 
   @Test
-  void cliOverridesCanonicalTomlAndOptionalToolsAreExplicitlyUnavailable() throws Exception {
+  void cliOverridesCanonicalTomlAndToolsAreUnavailableWithoutPath() throws Exception {
     Path fromToml = temporaryDirectory.resolve("toml-root");
     Path fromCli = temporaryDirectory.resolve("cli-root");
     Path config = temporaryDirectory.resolve("service.toml");
@@ -42,6 +44,35 @@ class SingleWorkspaceLauncherTest {
     assertTrue(loaded.tools().git().executable().isBlank());
     assertTrue(Files.notExists(fromToml));
     assertTrue(Files.notExists(fromCli));
+  }
+
+  @Test
+  void discoversOptionalToolsInPathOrderAndHonorsExplicitPath() throws Exception {
+    Path first = Files.createDirectory(temporaryDirectory.resolve("first tools"));
+    Path second = Files.createDirectory(temporaryDirectory.resolve("second tools"));
+    Path ripgrep = createTool(first, "rg");
+    createTool(second, "rg");
+    Path ctags = createTool(second, "ctags");
+    Path git = createTool(second, "git");
+    String[] args = {"--workspace-root", temporaryDirectory.resolve("workspace").toString()};
+    String pathKey = File.separatorChar == '\\' ? "Path" : "PATH";
+    String path = String.join(File.pathSeparator, "", "relative", first.toString(), second.toString());
+
+    var detected = SingleWorkspaceLauncher.load(args, temporaryDirectory, Map.of(pathKey, path)).tools();
+    assertEquals(ripgrep.toString(), detected.ripgrep().executable());
+    assertEquals(ctags.toString(), detected.ctags().executable());
+    assertEquals(git.toString(), detected.git().executable());
+
+    Path explicit = temporaryDirectory.resolve("explicit-rg");
+    var overridden = SingleWorkspaceLauncher.load(
+        args, temporaryDirectory, Map.of(pathKey, path, "KB_RIPGREP_EXECUTABLE", explicit.toString())).tools();
+    assertEquals(explicit.toString(), overridden.ripgrep().executable());
+  }
+
+  private static Path createTool(Path directory, String name) throws Exception {
+    if (File.separatorChar == '\\') return Files.createFile(directory.resolve(name + ".exe"));
+    return Files.createFile(directory.resolve(name),
+        PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rwx------")));
   }
 
   @Test

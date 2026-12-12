@@ -1,9 +1,10 @@
-# For automatic loading at startup, save this example as
-#   Windows (PowerShell)  $HOME\.config\knowledge\config.toml
-#   Linux/macOS           ~/.config/knowledge/config.toml
+# For automatic loading at startup, save this example as:
+#   Windows (PowerShell): $HOME\.config\knowledge\config.toml
+#   Linux/macOS: ~/.config/knowledge/config.toml
 # Run the JAR without --config and leave KB_CONFIG unset to use this file.
 # A relative workspace_root is resolved from the directory containing this file.
-# There is no default workspace. Without a file, supply --workspace-root or KB_WORKSPACE_ROOT.
+# Required, with no application default: the service needs exactly one workspace root.
+# Without a config file, supply --workspace-root or KB_WORKSPACE_ROOT at startup.
 workspace_root = "./service-workspace"
 
 # HTTP listener. Defaults to 8080.
@@ -39,7 +40,8 @@ embedding_api_key = ""
 # Higher minimum cosine similarity filters out more candidates. Range (0, 1].
 embedding_min_cosine = 0.70
 
-# Optional external tools. Empty means unavailable; configured paths must be absolute.
+# Optional tools. Blank values search the service process PATH for rg, ctags, and git.
+# Explicit values must be absolute executable paths.
 ripgrep_executable = ""
 ctags_executable = ""
 git_executable = ""

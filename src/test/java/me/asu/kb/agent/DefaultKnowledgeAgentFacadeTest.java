@@ -153,7 +153,7 @@ class DefaultKnowledgeAgentFacadeTest {
 
   @Test
   void mapsTraceableResultsAndPartialSemanticsForAllSixTools() {
-    SourceRef source = SourceRef.of("repository", "src/Parser.java");
+    SourceRef source = SourceRef.of("engineering-workspace", "repo:src/Parser.java");
     Evidence evidence = new Evidence(EvidenceType.SOURCE_TEXT, source, "line 7", 0.95d);
     RetrievalItem retrievalItem =
         new RetrievalItem(

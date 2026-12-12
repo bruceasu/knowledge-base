@@ -45,7 +45,7 @@ HTTP 操作的等待上限通常为 10 秒。文件问答上限为 75 秒，可�
 
 `workspace_root` 没有程序默认值，且必须恰好配置一个。未指定配置路径时，启动器自动读取 `~/.config/knowledge/config.toml`；`--config` 优先于 `KB_CONFIG`，后者优先于自动路径。启动器同时读取 `~/.config/knowledge/env`，系统环境变量同名值优先于 env 文件值。配置项环境变量使用 `KB_` 前缀（如 `KB_WORKSPACE_ROOT`、`KB_PORT`），TOML 的 `${ENV_NAME}` 展开也能读取系统环境和 env 文件变量。总体优先级为 CLI > 系统环境 > env 文件 > TOML > 程序默认值。相对 TOML 中的 root 按配置文件目录解析；相对环境变量和 CLI root 按当前目录解析。旧 `workspace*`、`server_workspace`、`server_root*` 字段会直接失败。
 
-外部工具 `ripgrep_executable`、`ctags_executable`、`git_executable` 启用时必须是绝对路径；服务不会从环境 `PATH` 自动发现。可选的虚拟项目定时同步配置为 `virtual_project_sync_interval`（`PT1M` 至 `P1D`）和 `virtual_project_sync_concurrency`（1 至 32），CLI 形式分别为 `--virtual-project-sync-interval` 和 `--virtual-project-sync-concurrency`。
+外部工具 `ripgrep_executable`、`ctags_executable`、`git_executable` 的显式配置必须是绝对路径。未配置时，启动器从服务进程的 `PATH` 查找 `rg`、`ctags`、`git`，并使用首个可执行文件的绝对路径。可选的虚拟项目定时同步配置为 `virtual_project_sync_interval`（`PT1M` 至 `P1D`）和 `virtual_project_sync_concurrency`（1 至 32），CLI 形式分别为 `--virtual-project-sync-interval` 和 `--virtual-project-sync-concurrency`。
 
 ## Workspace 合同
 

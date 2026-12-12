@@ -57,7 +57,6 @@ const dom = {
   sessionDetail: $("sessionDetail"),
   messageCountDetail: $("messageCountDetail"),
   storageDetail: $("storageDetail"),
-  sidebarDetail: $("sidebarDetail"),
   activityFeed: $("activityFeed"),
 };
 
@@ -216,8 +215,8 @@ function normalizeServerMessage(message) {
 function setSidebarOpen(open, persist = true) {
   state.sidebarOpen = open;
   dom.body.classList.toggle("sidebar-collapsed", !open);
-  dom.sidebarToggle.textContent = open ? "Hide sidebar" : "Open sidebar";
-  dom.sidebarDetail.textContent = open ? "Visible" : "Hidden by default";
+  dom.sidebarToggle.textContent = open ? "收起会话" : "会话";
+  dom.sidebarToggle.setAttribute("aria-expanded", String(open));
   dom.sidebarRememberOpen.checked = open;
   if (persist) {
     localStorage.setItem(storageKeys.sidebarOpen, open ? "1" : "0");
@@ -229,8 +228,10 @@ function setMode(mode, persist = true) {
   const isSearch = mode === "search";
   dom.searchModeBtn.classList.toggle("active", isSearch);
   dom.askModeBtn.classList.toggle("active", !isSearch);
+  dom.searchModeBtn.setAttribute("aria-pressed", String(isSearch));
+  dom.askModeBtn.setAttribute("aria-pressed", String(!isSearch));
   dom.promptLabel.textContent = isSearch ? "工程知识检索词" : "文件问题";
-  dom.promptInput.placeholder = isSearch ? "输入工程对象名称或标识" : "输入问题或文件中的关键词";
+  dom.promptInput.placeholder = isSearch ? "输入关键词、文件名或代码标识符" : "输入问题或文件中的关键词";
   dom.primaryActionBtn.textContent = isSearch ? "开始检索" : "向文件提问";
   for (const panel of document.querySelectorAll("[data-mode-panel]")) {
     panel.hidden = panel.getAttribute("data-mode-panel") !== mode;
@@ -375,7 +376,7 @@ function renderSessions() {
       return `
         <button class="session-item ${active ? "active" : ""}" type="button" data-session-id="${session.id}">
           <span class="session-name">${escapeHtml(sessionDisplayName(session))}</span>
-          <span class="session-meta">${getMessageCount(session)} msgs</span>
+          <span class="session-meta">${getMessageCount(session)} 条</span>
         </button>
       `;
     })
@@ -389,21 +390,26 @@ function renderSessions() {
   });
 }
 
+function freshnessLabel(value) {
+  const labels = { FRESH: "已更新", STALE: "可能过期", UNVERIFIED: "新鲜度未验证", UNAVAILABLE: "新鲜度不可用" };
+  return labels[value] || value || "新鲜度不可用";
+}
+
 function renderSources(sources) {
   if (!sources.length) {
     return "";
   }
   return `
     <div class="source-list">
-      <div class="source-title">Sources</div>
+      <div class="source-title">引用来源</div>
       ${sources
         .map(
           (source) => `
             <div class="source-item source-link" data-document-id="${escapeHtml(source.documentId || "")}" data-object-id="${escapeHtml(source.objectId || "")}" role="button" tabindex="0">
-              <div class="source-path">${source.citationId ? "[" + escapeHtml(source.citationId) + "] " : ""}${escapeHtml(source.path || "暂无来源路径")} ${source.chunkNo == null ? "" : `· chunk ${escapeHtml(source.chunkNo)}`}</div>
+              <div class="source-path">${source.citationId ? "[" + escapeHtml(source.citationId) + "] " : ""}${escapeHtml(source.path || "暂无来源路径")} ${source.chunkNo == null ? "" : `· 片段 ${escapeHtml(source.chunkNo)}`}</div>
               <div class="hit-meta">${source.revision
                 ? escapeHtml(source.revision) + (source.startLine ? " · L" + escapeHtml(source.startLine) + "–" + escapeHtml(source.endLine) : "")
-                : escapeHtml(source.freshness || "freshness unavailable") + " · evidence " + escapeHtml(source.evidenceCount ?? "—")}</div>
+                : escapeHtml(freshnessLabel(source.freshness)) + " · 证据 " + escapeHtml(source.evidenceCount ?? "—")}</div>
               <div class="source-snippet">${escapeHtml(source.snippet || "")}</div>
             </div>
           `,
@@ -422,7 +428,7 @@ function renderThread() {
     threadItems.push({ kind: "answer", answer, sources, createdAt, evidenceStatus });
   }
 
-  dom.threadSummary.textContent = `${threadItems.length} messages`;
+  dom.threadSummary.textContent = `${threadItems.length} 条记录`;
   dom.thread.innerHTML = threadItems.length
     ? threadItems
         .map((message) => {
@@ -432,21 +438,19 @@ function renderThread() {
               .join("；");
             return `
               <article class="message assistant">
-                <div class="message-meta">Search ${formatTime(message.createdAt)}</div>
-                <div class="message-body">
-                  <div class="search-query">Query: ${escapeHtml(message.query || "")}</div>
+                <div class="message-meta">检索 · ${formatTime(message.createdAt)}</div>
+                <div class="message-body result-body">
                   ${message.complete === false || diagnostics ? `<div class="result-notice warning-text">${escapeHtml(message.complete === false ? "结果不完整。" : "")} ${escapeHtml(diagnostics)}</div>` : ""}
                   <div class="search-hits">
                     ${(message.hits || [])
                       .map(
                         (hit) => `
-                          <div class="hit-card source-link" data-object-id="${escapeHtml(hit.objectId || "")}" role="button" tabindex="0">
-                            <div class="hit-top">
+                          <div class="hit-card${hit.objectId ? " source-link" : ""}"${hit.objectId ? ` data-object-id="${escapeHtml(hit.objectId)}" role="button" tabindex="0"` : ""}>
+                            ${hit.title && hit.title !== hit.source?.relativePath ? `<div class="hit-top">
                               <strong>${escapeHtml(hit.title || "")}</strong>
-                              <span class="hit-score">${hit.score?.toFixed ? hit.score.toFixed(3) : hit.score}</span>
-                            </div>
+                            </div>` : ""}
                             <div class="hit-path">${escapeHtml(hit.source?.relativePath || "暂无来源路径")} ${hit.source?.startLine ? `· 第 ${escapeHtml(hit.source.startLine)}-${escapeHtml(hit.source.endLine || hit.source.startLine)} 行` : ""}</div>
-                            <div class="hit-meta">${escapeHtml(hit.scope || "SHARED")} · ${escapeHtml(hit.freshness || "freshness unavailable")}${hit.virtualProjectId ? ` · project ${escapeHtml(hit.virtualProjectId)}` : ""} · evidence ${(hit.evidence || []).length}</div>
+                            <div class="hit-meta">${escapeHtml(hit.scope === "SHARED" || !hit.scope ? "共享" : hit.scope)} · ${escapeHtml(freshnessLabel(hit.freshness))}${hit.virtualProjectId ? ` · 项目 ${escapeHtml(hit.virtualProjectId)}` : ""} · 证据 ${(hit.evidence || []).length}</div>
                             <div class="hit-snippet">${escapeHtml(hit.excerpt || "")}</div>
                           </div>
                         `,
@@ -460,8 +464,8 @@ function renderThread() {
           if (message.kind === "answer") {
             return `
               <article class="message assistant">
-                <div class="message-meta">Answer ${formatTime(message.createdAt)}</div>
-                <div class="message-body">
+                <div class="message-meta">回答 · ${formatTime(message.createdAt)}</div>
+                <div class="message-body result-body">
                   <pre>${escapeHtml(message.answer || message.content || "")}</pre>
                   ${renderSources(message.sources || [])}
                 </div>
@@ -471,7 +475,7 @@ function renderThread() {
           if (message.kind === "system") {
             return `
               <article class="message system">
-                <div class="message-meta">System ${formatTime(message.createdAt)}</div>
+                <div class="message-meta">系统 · ${formatTime(message.createdAt)}</div>
                 <div class="message-body">${escapeHtml(message.text || message.content || "")}</div>
               </article>
             `;
@@ -479,22 +483,21 @@ function renderThread() {
           if (message.kind === "error") {
             return `
               <article class="message error">
-                <div class="message-meta">Error ${formatTime(message.createdAt)}</div>
+                <div class="message-meta">错误 · ${formatTime(message.createdAt)}</div>
                 <div class="message-body">${escapeHtml(message.text || message.content || "")}</div>
               </article>
             `;
           }
           return `
             <article class="message user">
-              <div class="message-meta">You ${formatTime(message.createdAt)}</div>
+              <div class="message-meta">你 · ${formatTime(message.createdAt)}</div>
               <div class="message-body">${escapeHtml(message.text || message.content || "")}</div>
             </article>
           `;
         })
         .join("")
     : `<div class="empty-state">
-        <strong>Start here.</strong>
-        <p>Use the mode switch above, type a query or question, and the thread will grow inside the current browser session.</p>
+        <p>结果和引用会显示在这里。</p>
       </div>`;
 }
 
@@ -510,7 +513,7 @@ function renderActivity() {
           `,
         )
         .join("")
-    : `<div class="empty-state compact">No activity yet.</div>`;
+    : `<p class="hint">暂无活动。</p>`;
 }
 
 function renderStatus() {
@@ -520,8 +523,7 @@ function renderStatus() {
   dom.healthDot.classList.toggle("ok", state.health.ok);
   dom.sessionDetail.textContent = session ? sessionDisplayName(session) : "-";
   dom.messageCountDetail.textContent = session ? String(session.messages.length) : "0";
-  dom.storageDetail.textContent = `${state.sessions.length} sessions cached locally; server is source of truth`;
-  dom.sidebarDetail.textContent = state.sidebarOpen ? "Visible" : "Hidden by default";
+  dom.storageDetail.textContent = `已在本地缓存 ${state.sessions.length} 个会话`;
   dom.sidebarRememberOpen.checked = state.sidebarOpen;
 }
 
@@ -537,7 +539,8 @@ async function checkHealth() {
   try {
     const json = await requestJson(api.health);
     if (request !== state.requests.health) return;
-    state.health = { ok: json.alive === true, text: json.state || "alive" };
+    const labels = { ready: "服务就绪", alive: "服务在线", degraded: "服务降级" };
+    state.health = { ok: json.alive === true, text: labels[json.state] || json.state || labels.alive };
   } catch (err) {
     if (request !== state.requests.health) return;
     state.health = { ok: false, text: err.message };
@@ -560,7 +563,7 @@ async function searchCurrent() {
   const session = activeSession();
   addMessage(session, { kind: "user", text: query });
   addMessage(session, { kind: "search-results", query, hits: json.data?.items || [], complete: json.complete !== false, diagnostics: json.diagnostics || [] });
-  pushActivity(`Search completed: ${query}`);
+  pushActivity(`已检索：${query}`);
   setOperationStatus(json.complete === false ? "partial" : "success", json.complete === false ? "检索完成，但结果不完整，请查看诊断。" : `检索完成：${json.data?.items?.length || 0} 条结果。`);
   dom.promptInput.value = "";
 }

@@ -73,6 +73,19 @@ class RipgrepCodeSearchAdapterTest {
   }
 
   @Test
+  void passesServiceExclusionsBeforeLiteralQuery() {
+    FakeLauncher launcher = new FakeLauncher(FakeProcess.completed("", 1));
+    var adapter = new RipgrepCodeSearchAdapter(Map.of("main", workspace), defaults(),
+        List.of("/index/engineering/write.lock", "/document/index/lucene/write.lock"), launcher);
+
+    assertTrue(adapter.search(CodeSearchRequest.exact("main", "needle")).successful());
+    int separator = launcher.arguments.indexOf("--");
+    assertEquals(List.of("--glob=!/index/engineering/write.lock", "--glob=!/document/index/lucene/write.lock"),
+        launcher.arguments.subList(separator - 2, separator));
+    assertEquals("needle", launcher.arguments.get(separator + 1));
+  }
+
+  @Test
   void normalizesSortsAndReturnsSourceEvidenceWithoutARelation() throws IOException {
     writeWorkspaceFile("z/Two.java", "needle z\n");
     writeWorkspaceFile("a/One.java", "before\nxx needle\nafter\n");

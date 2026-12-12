@@ -2,6 +2,7 @@ package me.asu.kb.runtime;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicReference;
@@ -127,7 +128,11 @@ public final class SingleWorkspaceKnowledgeService
               projectPathPolicy,
               new GitRepositoryLocator(tools.git()),
               new VirtualProjectSynchronizer(store, projectPathPolicy, virtualProjectIndexes));
-      var codeSearcher = new RipgrepCodeSearchAdapter(config.workspaceRoots(), tools.ripgrep());
+      var codeSearcher = new RipgrepCodeSearchAdapter(
+          config.workspaceRoots(), tools.ripgrep(), List.of(
+              "/index/engineering/write.lock",
+              "/index/virtual-projects/**/write.lock",
+              "/document/index/lucene/write.lock"));
       var symbolExtractor = new CtagsSymbolExtractor(config.workspaceRoots(), tools.ctags());
       var gitAdapter = new LocalGitKnowledgeAdapter(config.workspaceRoots(), tools.git());
       retrieval =

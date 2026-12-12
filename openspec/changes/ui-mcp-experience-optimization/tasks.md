@@ -27,6 +27,10 @@
 
 ## TODO
 
+- [x] Unify the search and administration layouts, preserve the browser entry points, and provide a persistent link to file Q&A.
+- [x] Discover optional engineering tools on the service process PATH when no explicit path is configured.
+- [x] Exclude service-owned Lucene lock files from workspace-wide engineering text searches.
+- [x] Map workspace-qualified engineering source locators to relative paths in API results and evidence.
 - [x] A user can understand and recover from every primary WebUI operation state.
 - [x] Search and project results expose enough provenance and freshness information for informed use.
 - [x] An MCP client can choose and recover from each tool using its metadata and diagnostics without protocol guessing.
@@ -34,9 +38,14 @@
 
 ## Verification
 
+- [x] Inspect before and after Chrome captures at 1440 px and 390 px. Verify no horizontal overflow, visible keyboard focus, live search results, session-panel toggling, management data, and navigation to file Q&A.
+- [x] Run the WebUI contract suite (3 passed) and check both browser scripts with Node.js.
+- [x] Run the focused launcher, ripgrep adapter, and agent facade tests (18 passed).
+- [x] Reproduce the Windows lock failure with ripgrep and confirm the anchored exclusions return the expected match.
+- [x] Start the service on Windows with blank tool paths. Verify that engineering search returns `docs/smoke-test.md` with ripgrep provenance and returns a complete empty response for a term with no matches.
 - [x] WebUI source and bundled resources remain synchronized.
 - [x] HTTP request/response payloads and MCP contracts remain unchanged; the public HTTP path prefix is intentionally shortened to `/api`.
 - [x] No versioned HTTP route alias or redirect is registered; focused runtime tests remain pending.
 - [x] No new dependency, network transport, write-capable MCP operation, or deployment boundary is introduced.
 
-%% Focused Maven tests were not run in this turn because repository execution policy does not authorize runtime tests by default.
+%% The focused Windows engineering-search checks are recorded above. The broader WebUI and MCP test suites remain pending.
