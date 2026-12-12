@@ -4,6 +4,14 @@
 
 `knowledge-base` is a self-hosted personal knowledge service with a single local workspace, document ingestion, SQLite-backed projections, Lucene BM25 retrieval, evidence-aware context building, a bundled WebUI, and a personal secretary HTTP API.
 
+## Models and shared memory
+
+The JAR supports local search out of the box. Text generation starts disabled. Choose `openai`, `deepseek` or `codex-app-server` for generation. Configure an embedding model and its key separately. Managed notes and secretary queries use embeddings only when `personal_embedding_enabled = true`. The personal UI supports explicit saves, source links, confirmation, expiry and version-checked corrections.
+
+For automatic loading, save [config-example.toml](config-example.toml) as `$HOME\.config\knowledge\config.toml` on Windows PowerShell or `~/.config/knowledge/config.toml` on Linux and macOS. Omit `--config` and leave `KB_CONFIG` unset. Supply a workspace root in the file or through `--workspace-root` or `KB_WORKSPACE_ROOT`.
+
+See the [model migration and memory guide](docs/shared-agent-memory.zh.md) and the [secretary API contract](docs/handoffs/personal-secretary-knowledge-handoff.md). The examples below select `echo` for a local diagnostic run.
+
 ## Quick start
 
 Requirements: JDK 17+, Maven 3.9+, and an empty writable workspace directory.

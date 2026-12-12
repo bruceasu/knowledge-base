@@ -4,6 +4,7 @@ import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
+import me.asu.kb.embedding.OpenAiEmbeddingClient;
 import me.asu.kb.llm.LlmClientFactory;
 
 /** The supported launcher settings, their defaults, and environment-variable aliases. */
@@ -14,15 +15,17 @@ final class SingleWorkspaceConfigurationSchema {
     Map<String, Setting> settings = new LinkedHashMap<>();
     add(settings, "workspace_root", "path", null, true, false, false);
     add(settings, "port", "integer", "8080", false, false, false);
-    add(settings, "llm_provider", "provider", "ollama", false, false, false);
+    add(settings, "llm_provider", "provider", LlmClientFactory.DEFAULT_PROVIDER, false, false, false);
     add(settings, "embedding_model", "string", "", false, false, false);
-    add(settings, "embedding_url", "url", "http://localhost:11434/api/embeddings", false, false, false);
+    add(settings, "embedding_url", "url", OpenAiEmbeddingClient.DEFAULT_URL, false, false, false);
+    add(settings, "embedding_api_key", "secret", null, false, true, false);
     add(settings, "embedding_min_cosine", "number", "0.70", false, false, false);
-    add(settings, "model", "string", "qwen3:4b", false, false, false);
-    add(settings, "ollama_url", "url", "http://localhost:11434/api/generate", false, false, false);
-    add(settings, "openai_url", "url", "https://api.openai.com/v1/chat/completions", false, false, false);
+    add(settings, "model", "string", "", false, false, false);
+    add(settings, "codex_executable", "absolute path", "", false, false, false);
+    add(settings, "codex_model", "string", "", false, false, false);
+    add(settings, "openai_url", "url", LlmClientFactory.DEFAULT_OPENAI_ENDPOINT, false, false, false);
     add(settings, "openai_api_key", "secret", null, false, true, false);
-    add(settings, "openai_model", "string", "gpt-4o-mini", false, false, false);
+    add(settings, "openai_model", "string", LlmClientFactory.DEFAULT_OPENAI_MODEL, false, false, false);
     add(settings, "deepseek_url", "url", LlmClientFactory.DEFAULT_DEEPSEEK_ENDPOINT, false, false, false);
     add(settings, "deepseek_api_key", "secret", null, false, true, false);
     add(settings, "deepseek_model", "string", LlmClientFactory.DEFAULT_DEEPSEEK_MODEL, false, false, false);
@@ -40,6 +43,7 @@ final class SingleWorkspaceConfigurationSchema {
         false);
     add(settings, "http_bind_host", "loopback address", "127.0.0.1", false, false, false);
     add(settings, "personal_knowledge_enabled", "boolean", "false", false, false, false);
+    add(settings, "personal_embedding_enabled", "boolean", "false", false, false, false);
     add(settings, "public_base_url", "HTTPS origin", "", false, false, true);
     add(settings, "secretary_credentials_file", "absolute path", "", false, false, true);
     add(settings, "trusted_proxy_secret_file", "absolute path", "", false, false, true);

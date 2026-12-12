@@ -17,9 +17,9 @@
 ```toml
 workspace_root = "./service-workspace"
 port = 8080
-llm_provider = "echo"
-ollama_url = "http://localhost:11434/api/generate"
-model = "qwen3:4b"
+llm_provider = "disabled"
+embedding_model = ""
+personal_embedding_enabled = false
 ```
 
 ```bash
@@ -34,6 +34,10 @@ java -jar target/knowledge-base-1.0.0-SNAPSHOT.jar \
   --port 8080 \
   --llm-provider echo
 ```
+
+生成可选 `openai`、`deepseek`、`codex-app-server`。开发调试可选 `echo`。聊天与向量密钥独立，受管个人资料必须额外开启向量化。模型切换、数据边界及旧配置迁移见[共用记忆指南](shared-agent-memory.zh.md)。
+
+HTTP 操作的等待上限通常为 10 秒。文件问答上限为 75 秒，可能触发摘要、元数据或向量生成的导入、创建、更新、恢复及重建操作上限为 150 秒。SDK 聊天和 Codex 单次生成等待 60 秒，SDK 向量请求设置为 5 秒。大批量导入仍可能超时，请检查保存和索引状态。外部代理的超时需按实际部署核对。
 
 开发验证可从仓库根目录运行 `bash scripts/start-maven.sh`；脚本通过 Maven Exec 插件启动应用入口，启动器自动读取 `~/.config/knowledge/config.toml`。Windows PowerShell 使用 `scripts/start-maven.ps1`。若要选择其他配置文件，可设置 `KB_CONFIG` 或显式传入 `--config`。部署包解压后用包内 `scripts/start-jar.sh` 或 `scripts/start-jar.ps1` 启动；它会优先使用包内 `jre/`，否则从 `JAVA_HOME` 或 `PATH` 查找 Java。
 

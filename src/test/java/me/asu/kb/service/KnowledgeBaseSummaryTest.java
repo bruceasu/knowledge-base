@@ -50,7 +50,9 @@ class KnowledgeBaseSummaryTest {
       if (prompt.contains("Please write a concise summary for the document below")) {
         return "DOCUMENT SUMMARY";
       }
-      return "ASK ANSWER";
+      return """
+          {"claims":[{"text":"ASK ANSWER","source":"S1","quote":"Lucene indexes local knowledge"}]}
+          """;
     }
   }
 }

@@ -9,7 +9,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import me.asu.kb.ask.AskResponse;
-import me.asu.kb.llm.LlmClient;
+import me.asu.kb.llm.EchoLlmClient;
 import me.asu.kb.search.SearchHit;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -233,10 +233,4 @@ class KnowledgeBaseTest {
     }
   }
 
-  private static final class EchoLlmClient implements LlmClient {
-    @Override
-    public String generate(String prompt) {
-      return "ANSWER: " + prompt;
-    }
-  }
 }

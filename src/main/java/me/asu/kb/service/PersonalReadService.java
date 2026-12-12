@@ -23,12 +23,11 @@ final class PersonalReadService {
   private final KnowledgeBase kb;
   private final KnowledgeRepository repository;
   private final PersonalCatalog catalog;
-  private final LuceneSearchIndex index;
   private final String origin;
   private final ManagedTextPages managedPages = new ManagedTextPages();
   PersonalReadService(KnowledgeBase kb, KnowledgeRepository repository, PersonalCatalog catalog,
-      LuceneSearchIndex index, String origin) {
-    this.kb = kb; this.repository = repository; this.catalog = catalog; this.index = index; this.origin = origin;
+      String origin) {
+    this.kb = kb; this.repository = repository; this.catalog = catalog; this.origin = origin;
   }
 
   void mapExisting() throws Exception {
@@ -77,6 +76,47 @@ final class PersonalReadService {
     return item;
   }
 
+  Map<String, Object> describe(Map<String, Object> row, Caller caller) throws Exception {
+    var item = metadata(row);
+    var memory = catalog.memory(row, (String) item.get("revision"));
+    item.put("memory", memory);
+    var citations = new ArrayList<Map<String, Object>>();
+    boolean incomplete = false;
+    if ("note".equals(row.get("source_kind"))) {
+      // A saved snapshot must never grant access after a collection or revision changes.
+      for (var saved : catalog.query("""
+          SELECT source_id,revision,location_json FROM personal_citations WHERE note_id=? ORDER BY ordinal
+          """, row.get("id"))) {
+        try {
+          var sourceRow = row((String) saved.get("source_id"), caller);
+          var source = metadata(sourceRow);
+          var origin = catalog.memory(sourceRow, (String) source.get("revision"));
+          if (!saved.get("revision").equals(source.get("revision")) || !"current".equals(origin.get("status"))
+              || "stale".equals(source.get("freshness"))
+              || !sourceUnchanged(sourceRow)) {
+            incomplete = true;
+            continue;
+          }
+          citations.add(Map.of("documentId", source.get("documentId"), "revision", saved.get("revision"),
+              "location", parse((String) saved.get("location_json")), "source", source.get("source"),
+              "kind", origin.get("kind")));
+        } catch (Failure missing) {
+          if (missing.status() != 404 && missing.status() != 409) throw missing;
+          incomplete = true;
+        }
+      }
+    }
+    item.put("citations", citations);
+    item.put("citationState", incomplete ? "incomplete" : citations.isEmpty() ? "none" : "current");
+    item.put("canCite", PersonalMemory.canCite(item));
+    return item;
+  }
+
+  private boolean sourceUnchanged(Map<String, Object> row) throws java.sql.SQLException {
+    var doc = repository.findDocumentById(((Number) row.get("document_id")).longValue());
+    return doc.isPresent() && kb.matchesFile(doc.get().path(), doc.get().hash());
+  }
+
   Map<String, Object> search(Caller caller, Map<String, Object> request) throws Exception {
     fields(request, "query", "limit", "excerptChars", "filters");
     if (!(request.get("query") instanceof String rawQuery)) throw invalid();
@@ -85,7 +125,9 @@ final class PersonalReadService {
     int limit = integer(request, "limit", 8, 1, 20);
     int excerpt = integer(request, "excerptChars", 1200, 200, 2000);
     Map<String, Object> filter = request.containsKey("filters") ? map(request.get("filters")) : Map.of();
-    fields(filter, "collectionIds", "tags", "formats", "updatedFrom", "updatedBefore");
+    fields(filter, "collectionIds", "tags", "formats", "updatedFrom", "updatedBefore", "memoryKinds");
+    var kinds = strings(filter, "memoryKinds", PersonalMemory.KINDS.size(), 20);
+    if (!PersonalMemory.KINDS.containsAll(kinds)) throw invalid();
     var collections = strings(filter, "collectionIds", 20, 100);
     var tags = strings(filter, "tags", 20, 100);
     var formats = strings(filter, "formats", 7, 20);
@@ -104,6 +146,7 @@ final class PersonalReadService {
     }
     for (var candidate : catalog.searchCandidates(permittedCollections, formats, tags)) {
       interrupted();
+      if (!kinds.isEmpty() && !kinds.contains(candidate.get("memory_kind"))) continue;
       // Stored ISO instants have variable fractional precision. Compare them at nanosecond precision.
       if (from != null || before != null) {
         var date = Instant.parse((String) candidate.get("revision_time"));
@@ -112,28 +155,51 @@ final class PersonalReadService {
       allowed.put(((Number) candidate.get("document_id")).longValue(), candidate);
       if (!"INDEXED".equals(candidate.get("projection_state"))) staleCount++;
     }
-    // Permissions and all filters are applied inside Lucene before top-k truncation.
-    var hits = index.search(query, 5001, null, List.of(), allowed.keySet());
+    // Both retrieval branches receive the same eligible ids before either applies its budget.
+    var ranked = kb.rankedHits(query, 5001, allowed.keySet(), true);
+    var hits = ranked.hits();
     if (!allowed.isEmpty() && staleCount == allowed.size() && hits.isEmpty()) {
       throw new Failure(503, "UNAVAILABLE");
     }
     var seen = new java.util.HashSet<Long>();
     var results = new ArrayList<Map<String, Object>>();
     boolean more = false;
+    boolean changed = false;
     for (var hit : hits) {
-      if (!seen.add(hit.documentId())) continue;
-      if (results.size() == limit) { more = true; break; }
+      if (seen.contains(hit.documentId())) continue;
       interrupted();
-      var item = metadata(allowed.get(hit.documentId()));
-      item.put("excerpt", slice(hit.snippet(), 0, excerpt)); item.put("location", location());
+      var chunk = repository.currentChunk(hit.documentId(), hit.chunkId());
+      if (chunk.isEmpty()) { changed = true; continue; }
+      if (results.size() == limit) { more = true; break; }
+      var item = describe(allowed.get(hit.documentId()), caller);
+      if (!"current".equals(map(item.get("memory")).get("status"))
+          || !sourceUnchanged(allowed.get(hit.documentId()))) {
+        changed = true;
+        continue;
+      }
+      seen.add(hit.documentId());
+      var current = chunk.get();
+      var position = location();
+      if (!"html".equals(item.get("format")) && current.startLine() > 0 && current.endLine() >= current.startLine()) {
+        position.put("kind", "lines");
+        position.put("label", "L" + current.startLine() + "–" + current.endLine());
+        position.put("startLine", current.startLine());
+        position.put("endLine", current.endLine());
+      }
+      item.put("excerpt", GroundedAnswer.excerpt(current.content(), query, excerpt));
+      item.put("location", position);
       results.add(item);
     }
     var diagnostics = new ArrayList<Map<String, String>>();
+    if (changed) diagnostics.add(Map.of("code", "SOURCE_CHANGED", "message", "部分原文已变动或无法读取，请同步后重试"));
     if (staleCount > 0) diagnostics.add(Map.of("code", "PARTIAL_INDEX", "message", "部分可见资料的索引尚未就绪，结果可能遗漏"));
     if (hits.size() >= 5001) diagnostics.add(Map.of("code", "PARTIAL_INDEX", "message", "候选预算已用尽，请缩小查询"));
+    if (ranked.diagnostic() != null) diagnostics.add(Map.of("code", ranked.diagnostic(),
+        "message", "语义索引未就绪或模型不可用，已保留全文检索结果"));
     boolean complete = diagnostics.isEmpty();
+    boolean evidence = results.stream().anyMatch(item -> Boolean.TRUE.equals(item.get("canCite")));
     return Map.of("items", results, "hasMore", more, "complete", complete,
-        "diagnostics", diagnostics);
+        "diagnostics", diagnostics, "evidenceStatus", evidence ? "available" : "insufficient");
   }
 
   Map<String, Object> read(Caller caller, Map<String, Object> request) throws Exception {
@@ -142,7 +208,7 @@ final class PersonalReadService {
     int maximum = integer(request, "maxChars", 12000, 1000, 20000);
     var row = row(id, caller);
     if ("unsupported".equals(row.get("extraction_state"))) throw new Failure(422, "UNSUPPORTED_CONTENT");
-    var result = metadata(row);
+    var result = describe(row, caller);
     if (!revision.equals(result.get("revision"))) throw new Failure(409, "REVISION_CHANGED");
     int offset = request.containsKey("cursor") ? offset(text(request, "cursor", 1, 2048), caller, id, revision) : 0;
     long internal = ((Number) row.get("document_id")).longValue();

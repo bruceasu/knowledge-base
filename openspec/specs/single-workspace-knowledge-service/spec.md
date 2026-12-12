@@ -61,12 +61,23 @@ The retrieval package MUST provide an `AutoCloseable` runtime factory that owns 
 - **WHEN** the composition root wires retrieval and context building
 - **THEN** it uses their public factories and HTTP never imports or constructs package-internal implementation types
 
-### Requirement: HTTP launcher supports DeepSeek text generation
-The HTTP launcher MUST accept `ollama`, `openai`, `deepseek`, and `echo` as LLM providers. DeepSeek MUST use the OpenAI-compatible chat completions protocol, with configurable `deepseek_url`, `deepseek_model`, and `deepseek_api_key`. The default endpoint is `https://api.deepseek.com/chat/completions` and the default model is `deepseek-flash`.
+### Requirement: Model adapters and independent embeddings
+The launcher MUST allow OpenAI and DeepSeek through the official OpenAI Java SDK, and Codex app-server over stdio using an explicit absolute executable. The default MUST allow local import and retrieval without paid generation. A Codex request MUST isolate its thread, reject approval requests and accept only a completed matching turn. Embeddings MUST use separate credentials and a separately selected model. The DeepSeek endpoint defaults to `https://api.deepseek.com/chat/completions` and the model to `deepseek-flash`. Retired provider settings MUST NOT redirect documents to another service.
 
 #### Scenario: Operator selects DeepSeek
 - **WHEN** the operator sets `llm_provider` to `deepseek` and supplies `DEEPSEEK_API_KEY`
 - **THEN** the launcher uses that key for DeepSeek and applies the configured endpoint and model or their defaults
+
+#### Scenario: Operator selects generation only
+- **WHEN** an operator configures chat without a vector model
+- **THEN** full-text retrieval remains available and no embedding request is submitted
+
+### Requirement: Grounded document answers
+Document Q&A SHALL exclude managed personal paths and use active, indexed, revision-matched chunks. The server MUST verify each cited source id and literal quote against the selected excerpts and recheck the source revision before publishing a generated answer. Missing or unverifiable evidence MUST yield an explicit insufficient-evidence result. Diagnostic echo and disabled generation MUST be identifiable.
+
+#### Scenario: Source changes during generation
+- **WHEN** a source changes while a model is composing an answer
+- **THEN** the response contains no claim, excerpt or prompt from the invalidated version
 
 ### Requirement: Readiness and shutdown cover the complete composition
 The service MUST expose `/api/health` for process liveness and `/api/ready` for composition readiness. Readiness MUST return HTTP 200 only after the workspace store, projection/index recovery, and required application composition are usable, and HTTP 503 otherwise. Its stable payload MUST always contain `schemaVersion`, `ready`, `state`, `components`, `queueDepth`, and `freshness`, MUST use only bounded operator-safe failure reasons, and MUST NOT disclose the absolute workspace root. Shutdown MUST reject new operations, terminate or bound accepted operations, and close transport and application resources in a deterministic order.

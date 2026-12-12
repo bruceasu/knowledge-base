@@ -41,6 +41,32 @@ class OpenAiLlmClientTest {
     }
   }
 
+  @Test
+  void deepSeekUsesItsOwnCredentialsAndPreservesMultilinePrompts() throws Exception {
+    var body = new AtomicReference<String>();
+    var auth = new AtomicReference<String>();
+    var server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+    server.createContext("/chat/completions", exchange -> {
+      body.set(readBody(exchange));
+      auth.set(exchange.getRequestHeaders().getFirst("Authorization"));
+      respond(exchange, 200, "{\"choices\":[{\"message\":{\"content\":\"line one\\nline two\"}}]}");
+    });
+    server.start();
+    var config = new ModelConfig("deepseek", "deepseek-flash");
+    config.setEndpoint("http://127.0.0.1:" + server.getAddress().getPort() + "/chat/completions");
+    config.setApiKey("deepseek-fixture");
+    try (var client = new LlmClientFactory().create(config, null)) {
+      String prompt = "年假\n\"approval\"";
+      assertEquals("line one\nline two", client.generate(prompt));
+      var payload = new com.fasterxml.jackson.databind.ObjectMapper().readTree(body.get());
+      assertEquals("deepseek-flash", payload.path("model").asText());
+      assertEquals(prompt, payload.at("/messages/0/content").asText());
+      assertEquals("Bearer deepseek-fixture", auth.get());
+    } finally {
+      server.stop(0);
+    }
+  }
+
   private static String readBody(HttpExchange exchange) throws IOException {
     byte[] bytes = exchange.getRequestBody().readAllBytes();
     return new String(bytes, StandardCharsets.UTF_8);

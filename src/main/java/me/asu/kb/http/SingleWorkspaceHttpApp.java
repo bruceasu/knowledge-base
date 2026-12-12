@@ -367,8 +367,16 @@ public final class SingleWorkspaceHttpApp implements AutoCloseable {
     copyParameter(request, arguments, "query");
     copyParameter(request, arguments, "root");
     copyParameter(request, arguments, "mode");
+    // One answer may require a query embedding and one model turn. Imports may also
+    // generate a summary and metadata. Keep unrelated operations on the normal budget.
+    Duration deadline = switch (operation) {
+      case ASK -> Duration.ofSeconds(75);
+      case INGEST_FILE, INGEST_DIRECTORY, CREATE_DOCUMENT, UPDATE_DOCUMENT,
+           RESTORE_REVISION, RESTORE_TRASH, REBUILD_INDEX -> Duration.ofSeconds(150);
+      default -> REQUEST_DEADLINE;
+    };
     return invoke(
-        response,
+        response, deadline,
         () ->
             application
                 .documents()
@@ -407,8 +415,13 @@ public final class SingleWorkspaceHttpApp implements AutoCloseable {
 
   private int invoke(Response response, java.util.concurrent.Callable<Object> operation)
       throws IOException {
+    return invoke(response, REQUEST_DEADLINE, operation);
+  }
+
+  private int invoke(Response response, Duration deadline, java.util.concurrent.Callable<Object> operation)
+      throws IOException {
     try {
-      Object result = application.operationCoordinator().execute(operation, REQUEST_DEADLINE);
+      Object result = application.operationCoordinator().execute(operation, deadline);
       return writeJson(response, responseStatus(result), result);
     } catch (RejectedExecutionException unavailable) {
       return writeJson(response, 503, error("UNAVAILABLE", "service is not accepting work"));

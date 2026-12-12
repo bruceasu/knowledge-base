@@ -400,8 +400,10 @@ function renderSources(sources) {
         .map(
           (source) => `
             <div class="source-item source-link" data-document-id="${escapeHtml(source.documentId || "")}" data-object-id="${escapeHtml(source.objectId || "")}" role="button" tabindex="0">
-              <div class="source-path">${escapeHtml(source.path || "暂无来源路径")} ${source.chunkNo == null ? "" : `· chunk ${escapeHtml(source.chunkNo)}`}</div>
-              <div class="hit-meta">${escapeHtml(source.freshness || "freshness unavailable")} · evidence ${source.evidenceCount ?? "—"}</div>
+              <div class="source-path">${source.citationId ? "[" + escapeHtml(source.citationId) + "] " : ""}${escapeHtml(source.path || "暂无来源路径")} ${source.chunkNo == null ? "" : `· chunk ${escapeHtml(source.chunkNo)}`}</div>
+              <div class="hit-meta">${source.revision
+                ? escapeHtml(source.revision) + (source.startLine ? " · L" + escapeHtml(source.startLine) + "–" + escapeHtml(source.endLine) : "")
+                : escapeHtml(source.freshness || "freshness unavailable") + " · evidence " + escapeHtml(source.evidenceCount ?? "—")}</div>
               <div class="source-snippet">${escapeHtml(source.snippet || "")}</div>
             </div>
           `,
@@ -415,11 +417,9 @@ function renderThread() {
   const session = ensureActiveSession();
   const threadItems = session.messages.slice();
   if (state.lastAskResponse && state.lastAskResponse.sessionId === state.activeSessionId) {
-    threadItems.push({
-      kind: "ask-sources",
-      createdAt: new Date().toISOString(),
-      sources: state.lastAskResponse.sources || [],
-    });
+    const { question, answer, sources, createdAt, evidenceStatus } = state.lastAskResponse;
+    threadItems.push({ kind: "user", content: question, createdAt });
+    threadItems.push({ kind: "answer", answer, sources, createdAt, evidenceStatus });
   }
 
   dom.threadSummary.textContent = `${threadItems.length} messages`;
@@ -463,16 +463,6 @@ function renderThread() {
                 <div class="message-meta">Answer ${formatTime(message.createdAt)}</div>
                 <div class="message-body">
                   <pre>${escapeHtml(message.answer || message.content || "")}</pre>
-                  ${renderSources(message.sources || [])}
-                </div>
-              </article>
-            `;
-          }
-          if (message.kind === "ask-sources") {
-            return `
-              <article class="message system">
-                <div class="message-meta">Sources ${formatTime(message.createdAt)}</div>
-                <div class="message-body">
                   ${renderSources(message.sources || [])}
                 </div>
               </article>
@@ -600,12 +590,16 @@ async function askCurrent() {
     sessionId,
     question,
     answer: json.answer || "",
+    evidenceStatus: json.evidenceStatus,
+    createdAt: new Date().toISOString(),
     sources: json.sources || [],
   };
   saveCache();
   renderAll();
   pushActivity(`Ask completed: ${question}`);
-  setOperationStatus("success", "回答完成；来源已附在结果下方。 ");
+  const status = { cited: "回答已附原文和版本。", insufficient: "证据不足，未生成结论。",
+    disabled: "模型未启用，已显示检索到的原文。", debug: "调试模式，显示的是提示词。" };
+  setOperationStatus("success", status[json.evidenceStatus] || "回答完成。");
   dom.promptInput.value = "";
 }
 

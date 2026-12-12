@@ -7,7 +7,12 @@ import java.util.Map;
 /** Validated configuration only; loading settings does not open secrets or mutable state. */
 public record PersonalKnowledgeSettings(
     boolean enabled, String bindHost, URI publicBaseUrl, Path credentialsFile,
-    Path proxySecretFile, long storageQuotaBytes) {
+    Path proxySecretFile, long storageQuotaBytes, boolean personalEmbeddingEnabled) {
+
+  public PersonalKnowledgeSettings(boolean enabled, String bindHost, URI publicBaseUrl,
+      Path credentialsFile, Path proxySecretFile, long storageQuotaBytes) {
+    this(enabled, bindHost, publicBaseUrl, credentialsFile, proxySecretFile, storageQuotaBytes, false);
+  }
 
   public static PersonalKnowledgeSettings localOnly() {
     return new PersonalKnowledgeSettings(false, "127.0.0.1", null, null, null, 0);
@@ -24,6 +29,14 @@ public record PersonalKnowledgeSettings(
       throw invalid("personal_knowledge_enabled", sources, "must be true or false");
     }
     boolean enabled = Boolean.parseBoolean(enabledText);
+    String optIn = values.getOrDefault("personal_embedding_enabled", "false");
+    if (!optIn.equals("true") && !optIn.equals("false")) {
+      throw invalid("personal_embedding_enabled", sources, "must be true or false");
+    }
+    boolean embeddings = Boolean.parseBoolean(optIn);
+    if (embeddings && (!enabled || values.getOrDefault("embedding_model", "").isBlank())) {
+      throw invalid("personal_embedding_enabled", sources, "requires personal_knowledge_enabled and embedding_model");
+    }
     String host = values.getOrDefault("http_bind_host", "127.0.0.1");
     // This deployment profile deliberately supports only a same-host trusted proxy.
     if (!host.equals("127.0.0.1") && !host.equals("::1")) {
@@ -58,7 +71,7 @@ public record PersonalKnowledgeSettings(
     }
     return new PersonalKnowledgeSettings(true, host, origin,
         absoluteFile(values, "secretary_credentials_file", sources),
-        absoluteFile(values, "trusted_proxy_secret_file", sources), quota);
+        absoluteFile(values, "trusted_proxy_secret_file", sources), quota, embeddings);
   }
 
   private static String required(

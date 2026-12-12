@@ -86,18 +86,81 @@ final class PersonalCatalog {
   String serviceId() { return serviceId; }
   byte[] cursorKey() { return cursorKey.clone(); }
 
+  // Use the small publication receipt, not the unbounded note body, in the search path.
+  // A deleted successor must not silently bring its predecessor back into use.
+  private static final String CURRENT = """
+      AND (op.state IS NULL OR op.state='succeeded')
+      AND (json_extract(op.result_json,'$.memory.expiresAt') IS NULL
+           OR julianday(json_extract(op.result_json,'$.memory.expiresAt')) > julianday('now'))
+      AND p.id NOT IN (
+        SELECT json_extract(result_json,'$.memory.supersedes.documentId')
+        FROM personal_operations WHERE state='succeeded'
+        AND json_extract(result_json,'$.memory.supersedes.documentId') IS NOT NULL)
+      """;
+
+  boolean isCurrent(long internalId) throws SQLException {
+    return !query("""
+        SELECT p.id FROM personal_documents p
+        JOIN articles a ON a.article_id=p.document_id AND a.state='ACTIVE'
+        LEFT JOIN personal_operations op ON op.document_id=p.id
+        WHERE p.document_id=? AND p.deleted=0
+        """ + CURRENT, internalId).isEmpty();
+  }
+
+  List<Map<String, Object>> recent() throws SQLException {
+    return query("""
+        SELECT p.* FROM personal_documents p
+        LEFT JOIN personal_operations op ON op.document_id=p.id
+        WHERE p.deleted=0 AND p.document_id IS NOT NULL
+        """ + CURRENT + " ORDER BY p.updated_at DESC LIMIT 50");
+  }
+
+  Map<String, Object> memory(Map<String, Object> row, String revision) throws SQLException {
+    if (!"note".equals(row.get("source_kind"))) {
+      return Map.of("kind", "source", "recordedBy", "document", "confirmed", false, "status", "current");
+    }
+    var saved = query("SELECT state,subject,result_json FROM personal_operations WHERE document_id=?", row.get("id"));
+    var result = new java.util.LinkedHashMap<String, Object>();
+    result.put("kind", "note");
+    result.put("confirmed", false);
+    String status = "current";
+    if (!saved.isEmpty()) {
+      var operation = saved.get(0);
+      result.put("recordedBy", "browser".equals(operation.get("subject")) ? "human" : "agent");
+      if (!"succeeded".equals(operation.get("state"))) {
+        status = (String) operation.get("state");
+      } else {
+        var receipt = PersonalValues.parse((String) operation.get("result_json"));
+        if (receipt.containsKey("memory")) result.putAll(PersonalValues.map(receipt.get("memory")));
+        if (!revision.equals(receipt.get("revision"))) {
+          status = "changed";
+          result.put("confirmed", false);
+        } else if (PersonalMemory.expired(result)) status = "expired";
+      }
+    }
+    if (!query("""
+        SELECT 1 FROM personal_operations WHERE state='succeeded'
+        AND json_extract(result_json,'$.memory.supersedes.documentId')=? LIMIT 1
+        """, row.get("id")).isEmpty()) status = "superseded";
+    result.put("status", status);
+    return result;
+  }
+
   /** Filters before the Lucene hit budget. A null collection scope grants all, an empty one grants none. */
   List<Map<String, Object>> searchCandidates(Collection<String> collections,
       List<String> formats, List<String> tags) throws SQLException {
     return query("""
         SELECT p.id, p.document_id, p.collection_id, p.format, p.source_kind,
-               a.projection_state, rev.created_at AS revision_time
+               a.projection_state, rev.created_at AS revision_time,
+               CASE WHEN p.source_kind='note' THEN COALESCE(json_extract(op.result_json,'$.memory.kind'),'note')
+                    ELSE 'source' END AS memory_kind
         FROM personal_documents p
         JOIN documents d ON d.id = p.document_id
         JOIN articles a ON a.article_id = d.id
         JOIN article_revisions rev ON rev.article_id = a.article_id
                                   AND rev.revision_number = a.current_revision_number
         LEFT JOIN workspace_roots root ON root.path = d.root_path
+        LEFT JOIN personal_operations op ON op.document_id=p.id
         WHERE p.deleted = 0 AND a.state = 'ACTIVE'
           AND (root.lifecycle IS NULL OR root.lifecycle = 'active')
           AND (?1 IS NULL OR p.collection_id IN (SELECT value FROM json_each(?1)))
@@ -105,7 +168,7 @@ final class PersonalCatalog {
           AND (?3 IS NULL OR EXISTS (
             SELECT 1 FROM document_tags t WHERE t.document_id = d.id
               AND t.tag IN (SELECT value FROM json_each(?3))))
-        """,
+        """ + CURRENT,
         collections == null ? null : PersonalValues.json(List.copyOf(collections)),
         formats.isEmpty() ? null : PersonalValues.json(formats),
         tags.isEmpty() ? null : PersonalValues.json(tags.stream()

@@ -33,6 +33,11 @@ public class FailoverLlmClient implements LlmClient {
   }
 
   @Override
+  public void close() {
+    clientStates.forEach(state -> state.client.close());
+  }
+
+  @Override
   public String generate(String prompt) {
     Throwable lastError = null;
     long now = System.currentTimeMillis();

@@ -1,8 +1,11 @@
 package me.asu.kb.embedding;
 
-public interface EmbeddingClient {
+public interface EmbeddingClient extends AutoCloseable {
 
   EmbeddingVector embed(String text);
+
+  @Override
+  default void close() {}
 
   default boolean enabled() {
     return true;

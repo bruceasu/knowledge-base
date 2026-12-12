@@ -17,7 +17,7 @@
 - JDK 17+；项目编译目标为 Java 17。
 - Maven 3.9+。
 - 一个不存在或为空、服务账号可读写的 workspace 目录。
-- 可选：Ollama 或受支持的远程 LLM 配置。
+- 可选的生成服务包括 OpenAI、DeepSeek 和 Codex App Server。全文检索无需模型。
 - 可选：ripgrep、Universal Ctags、Git 的绝对可执行文件路径。
 
 ```bash
@@ -147,10 +147,18 @@ $result.sources | Select-Object path, snippet
 | --- | --- | --- |
 | `workspace_root` / `--workspace-root` | 无 | 必填，必须恰好一个 |
 | `port` / `--port` | `8080` | HTTP 端口，1–65535 |
-| `llm_provider` / `--llm-provider` | `ollama` | provider；也兼容 TOML 键 `llm` |
-| `model` / `--model` | `qwen3:4b` | Ollama 模型 |
-| `ollama_url` / `--ollama-url` | `http://localhost:11434/api/generate` | Ollama endpoint |
-| `openai_url`、`openai_api_key`、`openai_model` | provider 默认值 | OpenAI-compatible 配置 |
+| `llm_provider` / `--llm-provider` | `disabled` | `openai`、`deepseek`、`codex-app-server`（别名 `codex`）、`disabled` 或调试用 `echo`。兼容 TOML 键 `llm` |
+| `model` / `--model` | 空 | 非空时覆盖当前生成服务的模型名称 |
+| `openai_url` | `https://api.openai.com/v1/chat/completions` | OpenAI Java SDK 聊天端点 |
+| `openai_model` | `gpt-4o-mini` | OpenAI 聊天模型 |
+| `openai_api_key` | 未设置 | 可通过 `OPENAI_API_KEY` 提供 |
+| `codex_executable` | 空 | 使用 Codex 时必填，已登录的服务账号可执行的绝对路径 |
+| `codex_model` | 空 | 由 Codex 选择默认模型 |
+| `embedding_model` | 空 | 空值关闭向量化 |
+| `embedding_url` | `https://api.openai.com/v1/embeddings` | 兼容 OpenAI Embeddings 的端点 |
+| `embedding_api_key` | 未设置 | 启用向量化时必须提供，可用 `KB_EMBEDDING_API_KEY` |
+| `embedding_min_cosine` | `0.70` | 语义候选最低余弦相似度，范围 (0, 1] |
+| `personal_embedding_enabled` | `false` | 允许将个人正文及秘书或个人搜索词发送给向量服务，需启用个人知识库和向量模型 |
 | `deepseek_url` | `https://api.deepseek.com/chat/completions` | DeepSeek 请求端点 |
 | `deepseek_model` | `deepseek-flash` | DeepSeek 模型 |
 | `deepseek_api_key` | 未设置 | 可通过 `DEEPSEEK_API_KEY` 提供 |
@@ -158,13 +166,13 @@ $result.sources | Select-Object path, snippet
 | `ctags_executable` | 未启用 | Universal Ctags 绝对路径 |
 | `git_executable` | 未启用 | Git 绝对路径 |
 | `virtual_project_sync_interval` / `--virtual-project-sync-interval` | 未启用 | ISO-8601 fixed delay，`PT1M` 至 `P1D` |
-| `virtual_project_sync_concurrency` / `--virtual-project-sync-concurrency` | `4` | 定时同步并发数，1–32 |
+| `virtual_project_sync_concurrency` / `--virtual-project-sync-concurrency` | `2` | 定时同步并发数，1–32 |
 
 外部工具也可使用对应的 CLI 形式 `--ripgrep-executable`、`--ctags-executable` 和 `--git-executable`；启用时必须提供绝对路径，服务不会从 `PATH` 自动发现。
 
 使用 DeepSeek 时，在 TOML 中设置 `llm_provider = "deepseek"`，再在系统环境或 `~/.config/knowledge/env` 中设置 `DEEPSEEK_API_KEY`。端点和模型可省略，默认值见上表及 [DeepSeek 官方 API 文档](https://api-docs.deepseek.com/api/create-chat-completion/)。
 
-升级时，如果原先选择了 Gemini、Groq 或 Copilot，请将 `llm_provider` 改为 `ollama`、`openai`、`deepseek` 或 `echo`，并清除旧的 `gemini_*`、`groq_*` TOML 项与对应的 `KB_*` 环境变量。
+旧版 Ollama 已移除。升级前请按[模型迁移与共用记忆指南](shared-agent-memory.zh.md)清理旧的模型名和端点。原先使用 Gemini、Groq 或 Copilot 的安装也需要移除对应的旧配置。
 
 密钥建议通过 `~/.config/knowledge/env` 或系统环境变量提供，不要提交实际密钥。也可在 TOML 中展开：
 
@@ -397,14 +405,15 @@ SQLite 是业务状态权威，Lucene 可重建。维护清理使用 `POST /api/
 
 ### 文件问答的语义检索
 
-在服务使用的 TOML 中设置本机已安装的 Ollama 向量模型并重启。例如：
-
 ```toml
-embedding_model = "bge-m3"
-embedding_url = "http://localhost:11434/api/embeddings"
+embedding_model = "text-embedding-3-small"
+embedding_url = "https://api.openai.com/v1/embeddings"
 embedding_min_cosine = 0.70
+personal_embedding_enabled = false
 ```
 
-模型名留空时使用全文检索。启用后，普通文档导入会将片段发送到配置的向量端点；问题也会发送到同一端点。已有文档或更换模型后，可通过 `POST /api/index/rebuild` 重建索引并补算向量。个人知识库专用导入维持本地处理。
+通过 `KB_EMBEDDING_API_KEY` 单独提供密钥。已有资料或更换向量模型后，可用 `POST /api/index/rebuild` 重建索引。此操作会向相应端点发送符合条件的片段，并可能产生费用。私人向量化默认关闭。开启后，个人资料及秘书搜索先按集合权限、有效版本和筛选条件限定范围，再合并全文和向量排名。
 
-`/api/ask` 独立检索全文和语义候选。语义阈值可设为大于 0 且不超过 1 的数值。一般问题采用语义 60%、全文 40%，含错误码、路径或完整类名的问题采用语义 25%、全文 75%。两路按片段排名合并，取请求指定的 topK。向量服务不可用时仍可全文问答。建议用真实同义问法和无答案问题校准当前模型的阈值。
+普通问答的语义权重为 60%，全文为 40%。识别码、路径或完整类名采用语义 25%、全文 75%。向量服务失败时可继续使用全文检索。请按真实语料校准相似度阈值。
+
+`/api/ask` 返回的 `sources` 是候选片段。只有 `evidenceStatus=cited` 才表示已通过引句及编号核对。`insufficient` 表示依据不足，`disabled` 表示未启用生成，`debug` 为提示词回显。私有资料请通过个人页面或秘书接口查询。

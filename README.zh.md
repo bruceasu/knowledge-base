@@ -4,7 +4,13 @@
 
 `knowledge-base` 是用户自行掌控的个人知识库，采用单工作区并保留工程知识检索能力，提供文档摄取、SQLite 知识投影、Lucene BM25 检索、证据追踪、上下文构建、内置 WebUI 和个人秘书 HTTP API。
 
-默认配置目录为 `~/.config/knowledge/`：程序自动读取其中的 `config.toml` 和 `env`（若文件存在）。也可通过 `--config` 或 `KB_CONFIG` 指定 TOML 文件。
+启动时如要自动读取配置，将 [config-example.toml](config-example.toml) 保存为 Windows PowerShell 的 `$HOME\.config\knowledge\config.toml`，或 Linux 和 macOS 的 `~/.config/knowledge/config.toml`。不传 `--config`，并保持 `KB_CONFIG` 未设置。同一目录的 `env` 文件也会自动读取。`workspace_root` 没有默认值，可在 TOML、`KB_WORKSPACE_ROOT` 或 `--workspace-root` 中提供。
+
+## 模型与共用记忆
+
+默认 `llm_provider = "disabled"`，可以本地保存和全文搜索。生成可选 `openai`、`deepseek` 或 `codex-app-server`。下方示例的 `echo` 仅用于本地调试。向量模型和密钥单独配置，个人资料及秘书查询还需明确打开 `personal_embedding_enabled`。
+
+个人资料页支持手动保存、查看原文、确认事实与决策、标示 AI 推论、设置到期时间和更正旧版本。参见[模型迁移与共用记忆指南](docs/shared-agent-memory.zh.md)和[秘书 HTTP 接入契约](docs/handoffs/personal-secretary-knowledge-handoff.md)。
 
 ## 快速开始
 

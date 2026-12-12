@@ -33,11 +33,11 @@ final class PersonalKnowledgeService implements PersonalKnowledgeApplication {
   private final java.util.concurrent.Semaphore uploads = new java.util.concurrent.Semaphore(2);
 
   PersonalKnowledgeService(KnowledgeBase kb, KnowledgeRepository repository, PersonalCatalog catalog,
-      LuceneSearchIndex index, Path workspace, PersonalKnowledgeSettings settings) throws Exception {
+      Path workspace, PersonalKnowledgeSettings settings) throws Exception {
     this.kb = kb; this.repository = repository; this.catalog = catalog; this.settings = settings;
     root = workspace.resolve(".kb/personal");
     for (String dir : List.of("originals", "text", "notes", "temporary")) Files.createDirectories(root.resolve(dir));
-    reader = new PersonalReadService(kb, repository, catalog, index, settings.publicBaseUrl().toString());
+    reader = new PersonalReadService(kb, repository, catalog, settings.publicBaseUrl().toString());
     reader.mapExisting();
     try (var files = Files.list(root.resolve("temporary"))) {
       for (Path file : files.filter(p -> p.getFileName().toString().endsWith(".tmp")).toList()) Files.deleteIfExists(file);
@@ -54,7 +54,7 @@ final class PersonalKnowledgeService implements PersonalKnowledgeApplication {
       return switch (operation) {
         case CAPABILITIES -> {
           fields(request);
-          yield new Result(200, Map.of("serviceId", catalog.serviceId(), "capabilities", List.of("search", "read", "create_note", "creation_status"),
+          yield new Result(200, Map.of("serviceId", catalog.serviceId(), "capabilities", List.of("search", "read", "create_note", "creation_status", "typed_memory", "memory_correction"),
               "limits", Map.of("maxSearchLimit", 20, "maxExcerptChars", 2000, "maxReadChars", 20000, "maxNoteChars", 100000), "publicBaseUrl", settings.publicBaseUrl().toString()));
         }
         case SEARCH -> {
@@ -74,8 +74,8 @@ final class PersonalKnowledgeService implements PersonalKnowledgeApplication {
           if (!caller.subject().equals("browser")) throw new Failure(403, "FORBIDDEN");
           fields(request); reader.mapExisting();
           var items = new ArrayList<Map<String, Object>>();
-          for (var row : catalog.query("SELECT * FROM personal_documents WHERE deleted=0 AND document_id IS NOT NULL ORDER BY updated_at DESC LIMIT 50")) {
-            try { reader.row((String) row.get("id"), caller); items.add(reader.metadata(row)); }
+          for (var row : catalog.recent()) {
+            try { reader.row((String) row.get("id"), caller); items.add(reader.describe(row, caller)); }
             catch (Failure missing) { if (missing.status() != 404) throw missing; }
           }
           yield new Result(200, Map.of("items", items));
@@ -105,7 +105,7 @@ final class PersonalKnowledgeService implements PersonalKnowledgeApplication {
   }
 
   private Result create(Caller caller, Map<String, Object> input) throws Exception {
-    fields(input, "key", "title", "content", "format", "tags", "collectionId", "citations");
+    fields(input, "key", "title", "content", "format", "tags", "collectionId", "citations", "memory");
     String key = text(input, "key", 36, 36);
     try { if (!UUID.fromString(key).toString().equalsIgnoreCase(key)) throw invalid(); } catch (IllegalArgumentException e) { throw invalid(); }
     if (!(input.get("title") instanceof String rawTitle)) throw invalid();
@@ -129,19 +129,25 @@ final class PersonalKnowledgeService implements PersonalKnowledgeApplication {
       normalizedCitations.add(Map.of("documentId", text(citation, "documentId", 1, 100), "revision", text(citation, "revision", 1, 200), "location", filled));
     }
     normalized.put("tags", tags); normalized.put("collectionId", collection); normalized.put("citations", normalizedCitations);
+    // Preserve the canonical hash of requests from pre-memory clients, even across upgrades.
+    if (input.containsKey("memory")) normalized.put("memory", PersonalMemory.normalize(input.get("memory")));
     String canonical = json(canonical(normalized)), digest = hash(canonical);
     var existing = catalog.query("SELECT * FROM personal_operations WHERE subject=? AND idempotency_key=?", caller.subject(), key);
     if (!existing.isEmpty()) {
       if (!digest.equals(existing.get(0).get("request_hash"))) throw new Failure(409, "IDEMPOTENCY_CONFLICT");
       return new Result("pending".equals(existing.get(0).get("state")) ? 202 : 200, receipt(existing.get(0)));
     }
+    PersonalMemory.validate(catalog, reader, caller, normalized, "");
     queueCapacity();
     var snapshots = new ArrayList<Map<String, Object>>();
     for (Object raw : normalizedCitations) {
       if (!caller.scopes().contains("knowledge:read")) throw new Failure(403, "FORBIDDEN");
       var citation = map(raw); fields(citation, "documentId", "revision", "location");
       String sourceId = text(citation, "documentId", 1, 100), revision = text(citation, "revision", 1, 200);
-      var source = reader.metadata(reader.row(sourceId, caller));
+      var sourceRow = reader.row(sourceId, caller);
+      var source = reader.metadata(sourceRow);
+      var memory = catalog.memory(sourceRow, (String) source.get("revision"));
+      if (!"current".equals(memory.get("status"))) throw new Failure(409, "CITATION_CHANGED");
       if (!revision.equals(source.get("revision"))) throw new Failure(409, "CITATION_CHANGED");
       try { reader.read(caller, Map.of("documentId", sourceId, "revision", revision, "maxChars", 1000)); }
       catch (Failure invalidSource) {
@@ -294,6 +300,10 @@ final class PersonalKnowledgeService implements PersonalKnowledgeApplication {
     Path target = managed((String) operation.get("target_path"));
     var request = parse((String) operation.get("request_json"));
     try {
+      String subject = (String) operation.get("subject");
+      // Recheck the already authorised target during recovery. The receipt remains idempotent.
+      var writer = new Caller(subject, java.util.Set.of("knowledge:read"), java.util.Set.of((String) request.get("collectionId")));
+      PersonalMemory.validate(catalog, reader, writer, request, (String) operation.get("id"));
       String content = (String) request.get("content");
       if (!catalog.query("SELECT id FROM personal_documents WHERE id=? AND deleted=1", doc).isEmpty()) throw new Failure(404, "NOT_FOUND");
       var previous = repository.findDocumentByPath(target.toAbsolutePath().toString());
@@ -319,9 +329,27 @@ final class PersonalKnowledgeService implements PersonalKnowledgeApplication {
       var metadata = reader.metadata(row);
       String indexState = indexed ? "ready" : "failed";
       catalog.update("UPDATE personal_operations SET state='succeeded',index_state=?,result_json=? WHERE id=?", indexState,
-          json(Map.of("revision", metadata.get("revision"), "url", ((Map<?, ?>) metadata.get("source")).get("url"))), operation.get("id"));
+          json(Map.of("revision", metadata.get("revision"), "url", ((Map<?, ?>) metadata.get("source")).get("url"),
+              "memory", PersonalMemory.published(request, subject))), operation.get("id"));
+      scheduleEmbeddings(internal);
     } catch (Exception failure) {
       catalog.update("UPDATE personal_operations SET state='failed',index_state='failed',error_code='SAVE_FAILED' WHERE id=?", operation.get("id"));
+    }
+  }
+
+  private void scheduleEmbeddings(long internal) {
+    if (!kb.personalEmbeddingsEnabled() || closed) return;
+    try {
+      worker.execute(() -> {
+        try {
+          kb.embedPublishedDocument(internal);
+        } catch (java.sql.SQLException | RuntimeException failed) {
+          // Keep the note and Lucene searchable. Scoped search reports missing vectors.
+          if (!closed) System.err.println("personal vector indexing incomplete");
+        }
+      });
+    } catch (java.util.concurrent.RejectedExecutionException stopping) {
+      // Shutdown raced with publication. An explicit rebuild can backfill this document.
     }
   }
 
@@ -347,6 +375,7 @@ final class PersonalKnowledgeService implements PersonalKnowledgeApplication {
         internal = persisted.get().id(); state = "partial"; error = "PARTIAL_INDEX";
       }
       catalog.update("UPDATE personal_documents SET document_id=?,extraction_state='ready',updated_at=? WHERE id=?", internal, Instant.now().toString(), doc);
+      scheduleEmbeddings(internal);
     } catch (Exception failure) { state = "failed"; error = "EXTRACTION_FAILED"; }
     finishImport(task, state, error);
   }

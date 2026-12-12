@@ -276,6 +276,21 @@ public final class KnowledgeRepository implements Closeable {
     return batches.values().stream().map(ProjectionBatchRowBuilder::build).toList();
   }
 
+  void markRebuiltProjectionsIndexed() throws SQLException {
+    // Only after a successful full Lucene commit. A mismatched revision still needs re-ingestion.
+    try (var statement = connection.prepareStatement("""
+        UPDATE articles SET projection_state='INDEXED', projection_revision_number=current_revision_number,
+          projection_failure_reason=NULL, updated_at=?
+        WHERE state='ACTIVE' AND (projection_state<>'INDEXED' OR projection_revision_number<>current_revision_number)
+          AND EXISTS (SELECT 1 FROM documents d JOIN article_revisions r
+                      ON r.article_id=d.id AND r.content_hash=d.hash
+                      WHERE d.id=articles.article_id AND r.revision_number=articles.current_revision_number)
+        """)) {
+      statement.setString(1, Instant.now().toString());
+      statement.executeUpdate();
+    }
+  }
+
   void markProjectionBatchProjected(long batchId, String projectionCheckpoint) throws SQLException {
     try (PreparedStatement ps = connection.prepareStatement(
         "UPDATE projection_batches SET projected_at = ?, projection_checkpoint = ? WHERE id = ?")) {
@@ -300,6 +315,44 @@ public final class KnowledgeRepository implements Closeable {
         ResultSet rs = statement.executeQuery("SELECT COUNT(*) FROM projection_batches WHERE projected_at IS NULL")) {
       return rs.next() ? rs.getInt(1) : 0;
     }
+  }
+
+  /** A Lucene hit can survive a failed projection. Only quote a current SQLite chunk. */
+  Optional<ChunkRow> currentChunk(long documentId, long chunkId) throws SQLException {
+    try (var ps = readConnection().prepareStatement("""
+        SELECT c.*, d.path, d.root_path FROM chunks c
+        JOIN documents d ON d.id=c.document_id
+        JOIN articles a ON a.article_id=d.id AND a.state='ACTIVE'
+        JOIN article_revisions rev ON rev.article_id=a.article_id
+          AND rev.revision_number=a.current_revision_number AND rev.content_hash=d.hash
+        WHERE c.document_id=? AND c.id=?
+        """)) {
+      ps.setLong(1, documentId);
+      ps.setLong(2, chunkId);
+      try (var rs = ps.executeQuery()) {
+        return rs.next() ? Optional.of(readChunkRow(rs)) : Optional.empty();
+      }
+    }
+  }
+
+  java.util.Set<Long> askDocuments(Path personalDirectory) throws SQLException {
+    var allowed = new java.util.HashSet<Long>();
+    try (var statement = readConnection().createStatement();
+        var rs = statement.executeQuery("""
+            SELECT d.id, d.path FROM documents d
+            JOIN articles a ON a.article_id=d.id
+            JOIN article_revisions rev ON rev.article_id=a.article_id
+              AND rev.revision_number=a.current_revision_number AND rev.content_hash=d.hash
+            LEFT JOIN workspace_roots r ON r.path=d.root_path
+            WHERE a.state='ACTIVE' AND a.projection_state='INDEXED'
+              AND a.current_revision_number=a.projection_revision_number
+              AND (r.lifecycle IS NULL OR r.lifecycle='active')
+            """)) {
+      while (rs.next()) {
+        if (!Path.of(rs.getString(2)).normalize().startsWith(personalDirectory)) allowed.add(rs.getLong(1));
+      }
+    }
+    return allowed;
   }
 
   List<ChunkRow> findChunksByDocumentId(long documentId) throws SQLException {
@@ -1056,6 +1109,12 @@ public final class KnowledgeRepository implements Closeable {
   }
 
   List<SearchHit> semanticHits(EmbeddingVector query, double minimumCosine, int depth) throws SQLException {
+    return semanticHits(query, minimumCosine, depth, null);
+  }
+
+  List<SearchHit> semanticHits(EmbeddingVector query, double minimumCosine, int depth,
+      java.util.Set<Long> allowed) throws SQLException {
+    if (allowed != null && allowed.isEmpty()) return List.of();
     float[] values = query.values();
     double normSquared = 0;
     for (double value : values) normSquared += value * value;
@@ -1071,9 +1130,11 @@ public final class KnowledgeRepository implements Closeable {
         JOIN documents d ON d.id = c.document_id
         LEFT JOIN workspace_roots r ON r.path = d.root_path
         WHERE e.embedding_model = ? AND e.vector_dim = ? AND (r.lifecycle IS NULL OR r.lifecycle = 'active')
+          AND (?3 IS NULL OR d.id IN (SELECT value FROM json_each(?3)))
         """)) {
       ps.setString(1, query.model());
       ps.setInt(2, values.length);
+      ps.setString(3, allowed == null ? null : PersonalValues.json(List.copyOf(allowed)));
       try (ResultSet rows = ps.executeQuery()) {
         while (rows.next()) {
           double score = cosine(values, queryNorm, rows.getString("vector_json"));
@@ -1087,6 +1148,19 @@ public final class KnowledgeRepository implements Closeable {
       }
     }
     return best.stream().sorted(ranking).toList();
+  }
+
+  boolean missingEmbeddings(EmbeddingVector query, java.util.Set<Long> allowed) throws SQLException {
+    try (var ps = readConnection().prepareStatement("""
+        SELECT 1 FROM chunks c LEFT JOIN chunk_embeddings e
+          ON e.chunk_id=c.id AND e.embedding_model=? AND e.vector_dim=?
+        WHERE c.document_id IN (SELECT value FROM json_each(?)) AND e.chunk_id IS NULL LIMIT 1
+        """)) {
+      ps.setString(1, query.model());
+      ps.setInt(2, query.values().length);
+      ps.setString(3, PersonalValues.json(List.copyOf(allowed)));
+      try (var rows = ps.executeQuery()) { return rows.next(); }
+    }
   }
 
   private static double cosine(float[] query, double queryNorm, String json) {

@@ -22,7 +22,7 @@ import me.asu.kb.llm.LlmProviderSettings;
 import me.asu.kb.llm.ModelConfig;
 import me.asu.kb.service.KnowledgeBase;
 import me.asu.kb.embedding.EmbeddingClient;
-import me.asu.kb.embedding.OllamaEmbeddingClient;
+import me.asu.kb.embedding.OpenAiEmbeddingClient;
 
 /** Shared configuration and production composition entry point for the HTTP launcher. */
 public final class SingleWorkspaceLauncher {
@@ -107,7 +107,8 @@ public final class SingleWorkspaceLauncher {
       Configuration configuration, LlmClient llm, Path documentPath) throws Exception {
     EmbeddingClient embeddings = configuration.embeddingModel().isBlank()
         ? EmbeddingClient.disabled()
-        : new OllamaEmbeddingClient(configuration.embeddingUrl(), configuration.embeddingModel());
+        : new OpenAiEmbeddingClient(configuration.embeddingUrl(), configuration.llm().embeddingApiKey(),
+            configuration.embeddingModel());
     KnowledgeBase knowledgeBase = new KnowledgeBase(documentPath, llm, embeddings, configuration.minimumCosine());
     try {
       if (configuration.personalKnowledge().enabled()) knowledgeBase.initializePersonalService(configuration.personalKnowledge());
@@ -266,6 +267,10 @@ public final class SingleWorkspaceLauncher {
       int separator = line.indexOf('=');
       if (separator <= 0) throw new IllegalArgumentException("invalid TOML assignment at line " + lineNumber);
       String key = line.substring(0, separator).trim();
+      if ("ollama_url".equals(key)) {
+        throw new IllegalArgumentException("Remove ollama_url and the old model override from " + file
+            + ". Choose openai, deepseek, codex-app-server, or disabled.");
+      }
       if (!SingleWorkspaceConfigurationSchema.supports(key)) {
         throw new IllegalArgumentException(
             "unknown configuration key '" + key + "' in TOML file " + file + " at line " + lineNumber);
@@ -356,6 +361,9 @@ public final class SingleWorkspaceLauncher {
         }
         value = args[++index];
       }
+      if ("ollama_url".equals(key)) {
+        throw new IllegalArgumentException("Retired --ollama-url. Choose --llm-provider and its matching settings.");
+      }
       values.put(key, value);
       sources.put(key, "command line --" + key.replace('_', '-'));
     }
@@ -363,16 +371,33 @@ public final class SingleWorkspaceLauncher {
 
   private static LlmProviderSettings llmConfiguration(
       Map<String, String> values, Map<String, String> sources) {
-    String provider = configured(values, "llm_provider");
-    if (!Set.of("ollama", "openai", "deepseek", "echo")
-        .contains(provider.toLowerCase(Locale.ROOT))) {
+    String provider = configured(values, "llm_provider").toLowerCase(Locale.ROOT);
+    if (!Set.of("openai", "deepseek", "codex", "codex-app-server", "disabled", "echo").contains(provider)) {
       throw invalidSetting(
-          "llm_provider", sources, "supported values are ollama, openai, deepseek, and echo");
+          "llm_provider", sources, "choose openai, deepseek, codex-app-server, disabled, or echo");
+    }
+    String executable = absoluteExecutable(values.get("codex_executable"), "codex_executable", sources);
+    if (provider.startsWith("codex") && executable == null) {
+      throw invalidSetting("codex_executable", sources, "required for Codex app-server");
+    }
+    if (provider.equals("openai") || provider.equals("deepseek")) {
+      String key = provider + "_api_key";
+      if (values.getOrDefault(key, "").isBlank()) throw invalidSetting(key, sources, "API key required");
+    }
+    if (!configured(values, "embedding_model").isBlank()) {
+      if (configured(values, "embedding_url").matches(".*/api/embeddings/?")) {
+        throw invalidSetting("embedding_url", sources, "replace retired URL with an OpenAI embeddings endpoint");
+      }
+      if (values.getOrDefault("embedding_api_key", "").isBlank()) {
+        throw invalidSetting("embedding_api_key", sources, "set a separate key or clear embedding_model");
+      }
     }
     return new RuntimeLlmSettings(
         provider,
         configured(values, "model"),
-        configured(values, "ollama_url"),
+        executable,
+        configured(values, "codex_model"),
+        values.get("embedding_api_key"),
         configured(values, "openai_url"),
         values.get("openai_api_key"),
         configured(values, "openai_model"),
@@ -513,7 +538,7 @@ public final class SingleWorkspaceLauncher {
         SingleWorkspaceKnowledgeService.ToolProfiles tools, int httpPort, Duration virtualProjectSyncInterval,
         int virtualProjectSyncConcurrency, PersonalKnowledgeSettings personalKnowledge) {
       this(service, llm, tools, httpPort, virtualProjectSyncInterval, virtualProjectSyncConcurrency,
-          personalKnowledge, "", "http://localhost:11434/api/embeddings", 0.70);
+          personalKnowledge, "", OpenAiEmbeddingClient.DEFAULT_URL, 0.70);
     }
 
     public Configuration(
@@ -562,7 +587,9 @@ public final class SingleWorkspaceLauncher {
   private record RuntimeLlmSettings(
       String provider,
       String model,
-      String ollamaEndpoint,
+      String codexExecutable,
+      String codexModel,
+      String embeddingApiKey,
       String openAiEndpoint,
       String openAiApiKey,
       String openAiModel,
@@ -571,6 +598,10 @@ public final class SingleWorkspaceLauncher {
       String deepSeekModel,
       List<ModelConfig> llmModels)
       implements LlmProviderSettings {
+    @Override public String toString() {
+      return "RuntimeLlmSettings[provider=" + provider + "]";
+    }
+
     private RuntimeLlmSettings {
       llmModels = List.copyOf(llmModels);
     }

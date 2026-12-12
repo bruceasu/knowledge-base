@@ -23,7 +23,7 @@ class SingleWorkspaceLauncherTest {
     Files.writeString(
         config,
         "workspace_root = \"" + fromToml.toString().replace("\\", "\\\\") + "\"\n"
-            + "llm_provider = \"ollama\"\n");
+            + "llm_provider = \"disabled\"\n");
 
     SingleWorkspaceLauncher.Configuration loaded =
         load(
@@ -81,9 +81,9 @@ class SingleWorkspaceLauncherTest {
             + "openai_api_key = \"toml-secret\"\n");
     Files.writeString(
         config.resolveSibling("env"),
-        "KB_PORT=7070\nMODEL=file-model\nOPENAI_API_KEY=file-secret\n");
+        "KB_PORT=7070\nKB_MODEL=file-model\nOPENAI_API_KEY=file-secret\n");
     Map<String, String> processEnvironment =
-        Map.of("KB_PORT", "9090", "MODEL", "system-model", "OPENAI_API_KEY", "system-secret");
+        Map.of("KB_PORT", "9090", "KB_MODEL", "system-model", "OPENAI_API_KEY", "system-secret");
 
     SingleWorkspaceLauncher.Configuration fileOverride =
         SingleWorkspaceLauncher.load(new String[0], home, Map.of());
@@ -192,6 +192,42 @@ class SingleWorkspaceLauncherTest {
                 assertEquals(setting.defaultValue(), example.get(key), key);
               }
             });
+  }
+
+  @Test
+  void modelsAreExplicitAndSecretsAreNotPrinted() throws Exception {
+    String[] args = {"--workspace-root", temporaryDirectory.resolve("root").toString()};
+    assertEquals("disabled", load(args).llm().provider());
+    assertFalse(load(args).personalKnowledge().personalEmbeddingEnabled());
+    assertThrows(IllegalArgumentException.class, () -> load(new String[] {
+        "--workspace-root", args[1], "--ollama-url", "retired"}));
+    var deepSeek = temporaryDirectory.resolve("deepseek.toml");
+    Files.writeString(deepSeek, "workspace_root = \"./service-workspace\"\nllm_provider = \"deepseek\"\n"
+        + "deepseek_api_key = \"${DEEPSEEK_API_KEY}\"\n");
+    var fromEnvironment = SingleWorkspaceLauncher.load(
+        new String[] {"--config", deepSeek.toString()}, temporaryDirectory, Map.of("DEEPSEEK_API_KEY", "test-key"));
+    assertEquals("test-key", fromEnvironment.llm().deepSeekApiKey());
+    assertEquals("deepseek-flash", fromEnvironment.llm().deepSeekModel());
+    assertThrows(IllegalArgumentException.class, () -> SingleWorkspaceLauncher.load(args, temporaryDirectory,
+        Map.of("KB_PERSONAL_EMBEDDING_ENABLED", "true")));
+    var enabled = SingleWorkspaceLauncher.load(args, temporaryDirectory, Map.of(
+        "KB_PERSONAL_EMBEDDING_ENABLED", "true", "KB_PERSONAL_KNOWLEDGE_ENABLED", "true",
+        "KB_PUBLIC_BASE_URL", "https://kb.example.test", "KB_SECRETARY_CREDENTIALS_FILE", temporaryDirectory.resolve("creds").toString(),
+        "KB_TRUSTED_PROXY_SECRET_FILE", temporaryDirectory.resolve("proxy").toString(),
+        "KB_EMBEDDING_MODEL", "v", "KB_EMBEDDING_API_KEY", "vector-secret"));
+    assertTrue(enabled.personalKnowledge().personalEmbeddingEnabled());
+    assertThrows(IllegalArgumentException.class, () -> SingleWorkspaceLauncher.load(args, temporaryDirectory,
+        Map.of("KB_LLM_PROVIDER", "codex-app-server", "KB_CODEX_EXECUTABLE", "relative")));
+    assertThrows(IllegalArgumentException.class, () -> SingleWorkspaceLauncher.load(args, temporaryDirectory,
+        Map.of("KB_LLM_PROVIDER", "ollama")));
+    assertThrows(IllegalArgumentException.class, () -> SingleWorkspaceLauncher.load(args, temporaryDirectory,
+        Map.of("KB_EMBEDDING_MODEL", "v", "OPENAI_API_KEY", "chat-secret")));
+    var configured = SingleWorkspaceLauncher.load(args, temporaryDirectory, Map.of(
+        "KB_LLM_PROVIDER", "deepseek", "DEEPSEEK_API_KEY", "chat-secret", "KB_EMBEDDING_MODEL", "v",
+        "KB_EMBEDDING_API_KEY", "embedding-secret"));
+    assertEquals("embedding-secret", configured.llm().embeddingApiKey());
+    assertEquals("chat-secret", configured.llm().deepSeekApiKey());
+    assertFalse(configured.toString().contains("-secret"));
   }
 
   private SingleWorkspaceLauncher.Configuration load(String[] arguments) throws Exception {

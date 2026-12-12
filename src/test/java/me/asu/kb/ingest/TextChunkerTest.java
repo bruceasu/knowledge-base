@@ -10,6 +10,18 @@ import org.junit.jupiter.api.Test;
 class TextChunkerTest {
 
   @Test
+  void plainTextEvidenceCountsBlankAndCrLfLines() {
+    var chunks = new TextChunker().split("alpha\r\n\r\n\r\nbeta\r\ngamma");
+    assertEquals(2, chunks.size());
+    assertEquals(4, chunks.get(1).startLine());
+    assertEquals(5, chunks.get(1).endLine());
+    assertEquals("beta\r\ngamma", chunks.get(1).content());
+    var mixed = new TextChunker().split("one\r\ntwo\n  \r\nthree");
+    assertEquals(2, mixed.size());
+    assertEquals(4, mixed.get(1).startLine());
+  }
+
+  @Test
   void aiMetadataAcceptsValidatedFieldsAndRecordsGeneratorModel() {
     LlmMetadataService service =
         new LlmMetadataService(prompt -> "{\"title\":\"AI title\",\"summary\":\"AI summary\",\"tags\":[\"Java\",\"java\"],\"keywords\":[\"Search\"]}", "test-model");

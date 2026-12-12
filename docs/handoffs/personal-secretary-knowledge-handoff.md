@@ -181,9 +181,79 @@ contentFormat 仅 text/markdown，不返回主动 HTML 或二进制；正文是�
 - 仅打开配置的 publicBaseUrl 下的来源链接；不自动抓取搜索结果携带的任意外部地址。
 - 首版不提供删除、覆盖原件、修改授权、上传服务器路径、查询任意数据库等秘书工具。
 
-## 11. TODO 与 Verification
+## 11. 可选的共用记忆扩展
+
+先读取 `GET /capabilities`。返回的 `capabilities` 含 `typed_memory` 时可传递 `memory`，含 `memory_correction` 时可建立取代关系。旧客户端可省略整个 `memory` 对象，已有请求的幂等摘要保持不变。以下示例的路径均相对于 `/api/secretary`。
+
+### 11.1 明确保存
+
+用户明确要求保存后向 `POST /notes` 发送以下内容。每个新意图使用一个新 UUID 作为 `Idempotency-Key`。连接中断时保留相同的请求和键，先查询 `GET /note-creations/{key}`。
+
+```json
+{
+  "title": "一般项目的 Java 版本",
+  "content": "一般项目默认使用 JDK 21。",
+  "format": "markdown",
+  "collectionId": "notes",
+  "tags": ["java"],
+  "memory": {"kind": "decision"}
+}
+```
+
+- `kind` 可为 `note`、`fact`、`decision` 或 `inference`。原始资料的 `source` 由服务端分配，不能在笔记请求中声明。
+- 可选 `expiresAt` 使用带时区的 ISO 8601 时间，例如 `2030-01-01T00:00:00Z`。已过期的新请求返回 409 `MEMORY_EXPIRED`。
+- 服务端设置 `recordedBy` 和 `confirmed`。原始资料标为 `document`。秘书写入标为 `agent`，不能自行确认事实或决策。用户在受保护个人页面核对后保存的事实与决策标为 `human` 及 `confirmed=true`。普通笔记与 AI 推论都不能冒充已确认事实。
+- 只有 `state=succeeded` 才表示内容已保存。成功回执的 `documentId` 及 `revision` 用于后续读取和更正。回执反映提交当时的结果，是否仍有效需重新读文档。`indexState` 只覆盖全文索引。若向量缺失，搜索可能返回 `PARTIAL_EMBEDDINGS`。
+
+### 11.2 按版本更正
+
+使用新幂等键再次调用 `POST /notes`，提供新版完整正文及需要保留的标签、引用和有效期。将示例中的 ID 和修订号替换为上一版响应值。每个版本有自己的文档 ID，历史内容不被覆盖。
+
+```json
+{
+  "title": "一般项目的 Java 版本",
+  "content": "一般项目默认使用 JDK 25。旧项目按项目约定执行。",
+  "format": "markdown",
+  "collectionId": "notes",
+  "tags": ["java"],
+  "memory": {
+    "kind": "decision",
+    "supersedes": {"documentId": "doc_previous", "revision": "rev_previous"}
+  }
+}
+```
+
+更正需要读取和创建权限。凭证只能更正自己在同一集合发表的笔记。浏览器用户可核对并确认秘书的笔记。另一位秘书无权代替作者更正，返回 403。无权查看的目标按 404 处理。原始资料或跨集合更正会返回 409 `INVALID_PREDECESSOR`。版本不匹配时返回 409 `REVISION_CHANGED`。已被取代或已有待处理更正时返回 409 `MEMORY_SUPERSEDED`。收到冲突应重新核对资料，不得盲目换键覆盖。
+
+保存失败时上一版仍生效。成功后上一版退出搜索及近期列表。后继版本到期或被删除也不会自动恢复旧版。已知 ID 和修订号的授权调用方仍可通过 `GET /documents/{id}?revision=...` 追溯保留的历史笔记。
+
+### 11.3 搜索与引用
+
+```json
+{
+  "query": "新项目应该用哪个 JDK？",
+  "limit": 5,
+  "filters": {"collectionIds": ["notes"], "memoryKinds": ["decision", "fact", "source"]}
+}
+```
+
+`POST /search` 可按 `filters.memoryKinds` 筛选，省略时包含所有可见类型。两种排名均先按集合权限、筛选条件及记忆有效性限定候选。服务端另行配置个人向量开关，客户端无法通过请求打开它。
+
+| 返回字段 | 客户端处理 |
+| --- | --- |
+| `data.evidenceStatus` | `available` 表示有可核对的候选。若为 `insufficient`，不得将结果归纳为已确认事实 |
+| `items[].memory` 及文档读取结果中的 `memory` | 查看 `kind`、`recordedBy`、`confirmed`、`status`，以及可选的 `expiresAt`、`supersedes`。只有 `current` 可作为现行资料。旧版可能为 `superseded`、`expired` 或 `changed` |
+| `canCite` | 只有有效的原始资料或经人工确认的事实和决策可作为事实候选。仍需核对原文、时间及适用对象 |
+| `citations` 与 `citationState` | 只返回调用方当前可查看且修订相符的来源。状态为 `none`、`current` 或 `incomplete`。不可见的来源不会通过历史快照返回 |
+| `diagnostics` | `EMBEDDING_UNAVAILABLE` 表示查询向量失败，`PARTIAL_EMBEDDINGS` 表示缺少匹配的向量，`SOURCE_CHANGED` 表示原文已变动或不可读。保留全文结果并说明相关限制 |
+
+用返回的 `documentId` 和 `revision` 再读正文。引用时显示标题、受保护的链接、位置及相关原句。只有推论、未确认记录、冲突或不相关的证据时，请直接说明不知道，必要时请用户确认。可将未确认内容作为明确标注的线索展示。
+
+## 12. TODO 与 Verification
 
 - [x] 固定 HTTP-only 接入、私库边界和目标 API 1.0。
+- [x] 服务端提供记忆类型、有效期、不可变更正、受权限限制的混合搜索、证据状态和历史追溯。
+- [x] 本地 HTTP 测试用两个秘书身份验证创建、同键重放、越权更正拒绝、浏览器确认、查询新版和历史读取。
 - [ ] 秘书：配置与客户端、工具循环、引用显示、持久化对账。
 - [x] 知识库：编写新增路由、凭证/集合权限、受保护阅读链接和持久化操作；不等于运行验收通过。
 - [ ] 双方：使用同一组请求/响应 fixture 验证契约；新增响应字段兼容，未知请求字段拒绝。
@@ -191,6 +261,6 @@ contentFormat 仅 text/markdown，不返回主动 HTML 或二进制；正文是�
 - [ ] 联调：POST 响应丢失、同键并发、进程重启、同键异体、索引失败及删除后重放。
 - [ ] 真实验收：WebUI 新笔记或导入 HTML 在秘书中查到，答案带可打开引用；秘书保存的笔记能在 WebUI 阅读。
 
-本次未修改秘书代码，未运行服务、测试或网络联调。秘书可按本契约实现客户端，保持默认禁用；完成实际部署和联调前不能宣称端到端完成。服务端配置与限制见 docs/personal-knowledge.md，完整 API 字段仍以本文件为唯一跨项目来源。
+服务端已通过本机临时工作区测试，详见[实现及验收记录](../../openspec/changes/shared-agent-memory/tasks.md)。未修改独立秘书项目，真实部署及两端联调仍待执行。服务端配置与限制见[个人知识库部署说明](../personal-knowledge.md)。
 
 %% 待部署时填写 baseUrl/publicBaseUrl 和凭证分发方式；不得在文档中填入真实密钥。

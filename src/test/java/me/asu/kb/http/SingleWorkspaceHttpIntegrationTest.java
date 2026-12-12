@@ -411,9 +411,11 @@ class SingleWorkspaceHttpIntegrationTest {
   }
 
   private SingleWorkspaceKnowledgeService openProductionService(Path root) throws Exception {
-    return SingleWorkspaceLauncher.open(
-        SingleWorkspaceLauncher.load(
-            new String[] {"--workspace-root", root.toString(), "--llm-provider", "echo"}));
+    // The user's KB_CONFIG may contain real credentials or a different provider.
+    Path config = Files.writeString(tempDirectory.resolve("http-test.toml"), "llm_provider = \"echo\"\n");
+    return SingleWorkspaceLauncher.open(SingleWorkspaceLauncher.load(new String[] {
+        "--config", config.toString(), "--workspace-root", root.toString(), "--llm-provider", "echo",
+        "--embedding-model=", "--personal-knowledge-enabled=false", "--personal-embedding-enabled=false"}));
   }
 
   private SingleWorkspaceKnowledgeService openService(Path root, AtomicInteger closeCount)

@@ -8,7 +8,17 @@ public interface LlmProviderSettings {
 
   String model();
 
-  String ollamaEndpoint();
+  default String codexExecutable() {
+    return null;
+  }
+
+  default String codexModel() {
+    return null;
+  }
+
+  default String embeddingApiKey() {
+    return null;
+  }
 
   String openAiEndpoint();
 

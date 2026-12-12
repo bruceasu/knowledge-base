@@ -1,138 +1,52 @@
 package me.asu.kb.llm;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
+import java.nio.file.Path;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 
 class LlmClientFactoryTest {
+  private final LlmClientFactory factory = new LlmClientFactory();
 
   @Test
-  void createsEchoClient() {
-    LlmClient client =
-        new LlmClientFactory()
-            .create(
-                new TestSettings(
-                    "echo",
-                    null,
-                    null,
-                    null,
-                    null,
-                    null));
-
-    assertInstanceOf(EchoLlmClient.class, client);
+  void localDefaultsDoNotConstructAPaidProvider() {
+    assertInstanceOf(DisabledLlmClient.class, factory.create(null));
+    assertInstanceOf(EchoLlmClient.class, factory.create(new TestSettings("echo", List.of())));
+    assertThrows(IllegalArgumentException.class, () -> factory.create(new TestSettings("unknown", List.of())));
   }
 
   @Test
-  void createsOllamaClient() {
-    LlmClient client =
-        new LlmClientFactory()
-            .create(
-                new TestSettings(
-                    "ollama",
-                    null,
-                    "http://localhost:11434/api/generate",
-                    null,
-                    null,
-                    null));
-
-    assertInstanceOf(OllamaLlmClient.class, client);
+  void createsOpenAiAndDeepSeekClientsWithIndependentKeys() {
+    for (String provider : List.of("openai", "deepseek")) {
+      try (var client = factory.create(new TestSettings(provider, List.of()))) {
+        assertInstanceOf(OpenAiLlmClient.class, client);
+      }
+    }
+    assertEquals("https://api.deepseek.com", OpenAiSdk.baseUrl(
+        LlmClientFactory.DEFAULT_DEEPSEEK_ENDPOINT, "/chat/completions"));
+    assertEquals("https://example.com/v1", OpenAiSdk.baseUrl(
+        "https://example.com/v1/", "/chat/completions"));
+    assertThrows(IllegalArgumentException.class, () -> factory.create(new ModelConfig("deepseek", ""), null));
   }
 
   @Test
-  void createsOpenAiClient() {
-    LlmClient client =
-        new LlmClientFactory()
-            .create(
-                new TestSettings(
-                    "openai",
-                    "gpt-4o-mini",
-                    null,
-                    "https://example.com/v1/chat/completions",
-                    "sk-test",
-                    null));
-
-    assertInstanceOf(OpenAiLlmClient.class, client);
+  void codexRequiresAnExplicitExecutableAndSupportsFailover() {
+    assertThrows(IllegalArgumentException.class, () -> factory.create(new ModelConfig("codex", ""), null));
+    var settings = new TestSettings("codex-app-server", List.of());
+    assertInstanceOf(CodexAppServerLlmClient.class, factory.create(settings));
+    assertInstanceOf(FailoverLlmClient.class, factory.create(new TestSettings("disabled",
+        List.of(new ModelConfig("codex", "custom"), new ModelConfig("echo", "")))));
   }
 
-  @Test
-  void rejectsUnknownProvider() {
-    assertThrows(
-        IllegalArgumentException.class,
-        () ->
-            new LlmClientFactory()
-                .create(
-                    new TestSettings(
-                        "unknown",
-                        null,
-                        null,
-                        null,
-                        null,
-                        null)));
-  }
-
-  private record TestSettings(
-      String provider,
-      String model,
-      String ollamaEndpoint,
-      String openAiEndpoint,
-      String openAiApiKey,
-      String openAiModel)
-      implements LlmProviderSettings {
-
-    @Override
-    public String provider() {
-      return provider;
-    }
-
-    @Override
-    public String model() {
-      return model;
-    }
-
-    @Override
-    public String ollamaEndpoint() {
-      return ollamaEndpoint;
-    }
-
-    @Override
-    public String openAiEndpoint() {
-      return openAiEndpoint;
-    }
-
-    @Override
-    public String openAiApiKey() {
-      return openAiApiKey;
-    }
-
-    @Override
-    public String openAiModel() {
-      return openAiModel;
-    }
-
-    @Override
-    public java.util.List<ModelConfig> llmModels() {
-      return null;
-    }
-  }
-
-  @Test
-  void createsFailoverClient() {
-    LlmClient client =
-        new LlmClientFactory()
-            .create(
-                new LlmProviderSettings() {
-                  @Override public String provider() { return "echo"; }
-                  @Override public String model() { return null; }
-                  @Override public String ollamaEndpoint() { return null; }
-                  @Override public String openAiEndpoint() { return null; }
-                  @Override public String openAiApiKey() { return null; }
-                  @Override public String openAiModel() { return null; }
-                  @Override public java.util.List<ModelConfig> llmModels() {
-                    return java.util.List.of(new ModelConfig("echo", "model1"), new ModelConfig("echo", "model2"));
-                  }
-                });
-
-    assertInstanceOf(FailoverLlmClient.class, client);
+  private record TestSettings(String provider, List<ModelConfig> llmModels) implements LlmProviderSettings {
+    public String model() { return null; }
+    public String codexExecutable() { return Path.of("codex").toAbsolutePath().toString(); }
+    public String openAiEndpoint() { return null; }
+    public String openAiApiKey() { return provider.equals("openai") ? "test-openai" : null; }
+    public String openAiModel() { return null; }
+    public String deepSeekApiKey() { return provider.equals("deepseek") ? "test-deepseek" : null; }
   }
 }

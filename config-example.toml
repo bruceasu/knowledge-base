@@ -1,28 +1,43 @@
-# Copy to ~/.config/knowledge/config.toml for automatic loading, or pass with --config.
-# Relative paths are resolved from this TOML file.
-# Required, with no application default: the service needs exactly one workspace root.
+# For automatic loading at startup, save this example as
+#   Windows (PowerShell)  $HOME\.config\knowledge\config.toml
+#   Linux/macOS           ~/.config/knowledge/config.toml
+# Run the JAR without --config and leave KB_CONFIG unset to use this file.
+# A relative workspace_root is resolved from the directory containing this file.
+# There is no default workspace. Without a file, supply --workspace-root or KB_WORKSPACE_ROOT.
 workspace_root = "./service-workspace"
 
 # HTTP listener. Defaults to 8080.
 port = 8080
 
-# LLM provider defaults to ollama. Supported providers include ollama, openai,
-# deepseek, and echo (useful for local smoke checks without model answers).
-llm_provider = "ollama"
-# Legacy alias, if used, takes precedence over llm_provider:
-# llm = "ollama"
-model = "qwen3:4b"
-ollama_url = "http://localhost:11434/api/generate"
+# Default disabled keeps import and local search available without paid requests.
+# Choose openai, deepseek or codex-app-server explicitly. echo is for local debugging.
+# Legacy llm is an alias for llm_provider. A non-empty model overrides the provider model.
+llm_provider = "disabled"
+model = ""
 
-# OpenAI-compatible provider settings.
+# OpenAI Java SDK 4.32.0. Prefer OPENAI_API_KEY in the environment.
 openai_url = "https://api.openai.com/v1/chat/completions"
 openai_model = "gpt-4o-mini"
 openai_api_key = ""
 
-# DeepSeek provider settings.
+# DeepSeek uses the same SDK with its own URL and DEEPSEEK_API_KEY.
 deepseek_url = "https://api.deepseek.com/chat/completions"
 deepseek_model = "deepseek-flash"
 deepseek_api_key = ""
+
+# Codex app-server uses an authenticated local executable over stdio.
+# Give an absolute path such as C:/tools/codex.exe. Empty model uses the Codex default.
+codex_executable = ""
+codex_model = ""
+
+# Blank embedding_model disables vector generation. To enable it set a model
+# such as text-embedding-3-small and KB_EMBEDDING_API_KEY. No chat key is reused.
+# Explicit reuse with the default endpoint is possible via ${OPENAI_API_KEY}.
+embedding_model = ""
+embedding_url = "https://api.openai.com/v1/embeddings"
+embedding_api_key = ""
+# Higher minimum cosine similarity filters out more candidates. Range (0, 1].
+embedding_min_cosine = 0.70
 
 # Optional external tools. Empty means unavailable; configured paths must be absolute.
 ripgrep_executable = ""
@@ -30,13 +45,17 @@ ctags_executable = ""
 git_executable = ""
 
 # Optional scheduled virtual-project sync. Empty disables the scheduler.
-# Supported interval: PT1M through P1D. Concurrency defaults to 4 (range 1–32).
+# Supported interval: PT1M through P1D. Concurrency defaults to 2 (range 1–32).
 virtual_project_sync_interval = ""
-virtual_project_sync_concurrency = 4
+virtual_project_sync_concurrency = 2
 
 # Personal collection mode is disabled by default and binds only to loopback.
 http_bind_host = "127.0.0.1"
 personal_knowledge_enabled = "false"
+# Explicit opt-in. This sends managed text and personal/secretary search terms to
+# embedding_url. Requires personal_knowledge_enabled and a configured embedding model.
+# Leave false to keep private imports and searches free of implicit model calls.
+personal_embedding_enabled = "false"
 public_base_url = ""
 secretary_credentials_file = ""
 trusted_proxy_secret_file = ""
@@ -49,8 +68,3 @@ personal_storage_quota_bytes = 0
 #
 # Configuration precedence: CLI > system environment > ~/.config/knowledge/env
 # > TOML > program defaults. See env.example for the env-file format.
-
-# Set to an installed Ollama embedding model to enable hybrid document ask.
-# embedding_model = "bge-m3"
-# embedding_url = "http://localhost:11434/api/embeddings"
-# embedding_min_cosine = 0.70

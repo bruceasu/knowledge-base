@@ -31,10 +31,13 @@ public final class KnowledgeBaseDocumentApplication
 
   @Override
   public Object execute(Operation operation, Map<String, Object> arguments) throws Exception {
-    synchronized (knowledgeBase) { return executeLocked(operation, arguments); }
+    // ask() snapshots inputs and rechecks revisions under its own lock. Waiting on a
+    // remote model must not block another actor from correcting a note.
+    if (operation == Operation.ASK) return dispatch(operation, arguments);
+    synchronized (knowledgeBase) { return dispatch(operation, arguments); }
   }
 
-  private Object executeLocked(Operation operation, Map<String, Object> arguments) throws Exception {
+  private Object dispatch(Operation operation, Map<String, Object> arguments) throws Exception {
     Objects.requireNonNull(operation, "operation");
     Map<String, Object> values = arguments == null ? Map.of() : arguments;
     if (closed.get()) {

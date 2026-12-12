@@ -2,8 +2,13 @@ package me.asu.kb.ingest;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.regex.Pattern;
 
 public final class TextChunker {
+
+  // A CRLF must stay one line break even when the blank-line matcher backtracks.
+  private static final Pattern PARAGRAPH_BREAK = Pattern.compile("(?>\\R)(?:\\h*(?>\\R))++");
+  private static final Pattern LINE_BREAK = Pattern.compile("\\R");
 
   public enum Format {
     PLAIN,
@@ -46,19 +51,30 @@ public final class TextChunker {
 
   private List<Chunk> splitByBlankLines(String text) {
     List<Chunk> chunks = new ArrayList<>();
-    String[] parts = text.split("\\R\\s*\\R+");
-    int chunkNo = 0;
+    var separators = PARAGRAPH_BREAK.matcher(text);
+    int offset = 0;
     int line = 1;
-    for (String raw : parts) {
+    while (offset < text.length()) {
+      boolean found = separators.find();
+      int end = found ? separators.start() : text.length();
+      String raw = text.substring(offset, end);
       String content = raw.strip();
-      if (content.isEmpty()) {
-        continue;
+      if (!content.isEmpty()) {
+        int first = line + breaks(raw.substring(0, raw.indexOf(content)));
+        chunks.add(new Chunk(chunks.size(), extractTitle(content), content, first, first + breaks(content)));
       }
-      int lines = Math.max(1, content.split("\\R", -1).length);
-      chunks.add(new Chunk(chunkNo++, extractTitle(content), content, line, line + lines - 1));
-      line += lines;
+      if (!found) break;
+      line += breaks(text.substring(offset, separators.end()));
+      offset = separators.end();
     }
     return chunks;
+  }
+
+  private static int breaks(String value) {
+    var matcher = LINE_BREAK.matcher(value);
+    int count = 0;
+    while (matcher.find()) count++;
+    return count;
   }
 
   private List<Chunk> splitMarkdown(String text) {

@@ -7,7 +7,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import me.asu.kb.ask.AskResponse;
-import me.asu.kb.llm.LlmClient;
+import me.asu.kb.llm.EchoLlmClient;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -64,10 +64,4 @@ class KnowledgeBaseSessionTest {
     }
   }
 
-  private static final class EchoLlmClient implements LlmClient {
-    @Override
-    public String generate(String prompt) {
-      return "ANSWER: " + prompt;
-    }
-  }
 }
