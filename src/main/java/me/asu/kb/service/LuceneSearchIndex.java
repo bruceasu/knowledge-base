@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import me.asu.kb.search.HanPhraseFilter;
 import me.asu.kb.search.SearchHit;
 import org.apache.lucene.analysis.Analyzer;
 import org.apache.lucene.analysis.standard.StandardAnalyzer;
@@ -204,12 +205,14 @@ final class LuceneSearchIndex implements Closeable {
   }
 
   private Query buildQuery(String queryText, String pathPrefix, List<String> tagFilters) throws Exception {
+    String[] fields = {"title", "tags", "keywords", "summary", "content"};
     MultiFieldQueryParser parser =
         new MultiFieldQueryParser(
-            new String[] {"title", "tags", "keywords", "summary", "content"},
+            fields,
             analyzer,
             Map.of("title", 4.0f, "tags", 3.0f, "keywords", 2.0f, "summary", 1.5f, "content", 1.0f));
-    Query base = parser.parse(MultiFieldQueryParser.escape(queryText));
+    Query lexical = parser.parse(MultiFieldQueryParser.escape(queryText));
+    Query base = HanPhraseFilter.apply(queryText, lexical, fields);
     boolean hasPathFilter = pathPrefix != null && !pathPrefix.isBlank();
     boolean hasTagFilter = tagFilters != null && !tagFilters.isEmpty();
     if (!hasPathFilter && !hasTagFilter) {

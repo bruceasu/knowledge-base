@@ -335,7 +335,7 @@ public final class KnowledgeRepository implements Closeable {
     }
   }
 
-  java.util.Set<Long> askDocuments(Path personalDirectory) throws SQLException {
+  java.util.Set<Long> askDocuments(Path personalDirectory, Path scope) throws SQLException {
     var allowed = new java.util.HashSet<Long>();
     try (var statement = readConnection().createStatement();
         var rs = statement.executeQuery("""
@@ -349,7 +349,10 @@ public final class KnowledgeRepository implements Closeable {
               AND (r.lifecycle IS NULL OR r.lifecycle='active')
             """)) {
       while (rs.next()) {
-        if (!Path.of(rs.getString(2)).normalize().startsWith(personalDirectory)) allowed.add(rs.getLong(1));
+        Path path = Path.of(rs.getString(2)).normalize();
+        if (!path.startsWith(personalDirectory) && (scope == null || path.startsWith(scope))) {
+          allowed.add(rs.getLong(1));
+        }
       }
     }
     return allowed;

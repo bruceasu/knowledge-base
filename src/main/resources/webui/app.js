@@ -37,6 +37,7 @@ const dom = {
   primaryActionBtn: $("primaryActionBtn"),
   limitInput: $("limitInput"),
   topKInput: $("topKInput"),
+  askScopeInput: $("askScopeInput"),
   thread: $("thread"),
   threadSummary: $("threadSummary"),
   sessionList: $("sessionList"),
@@ -577,6 +578,7 @@ async function askCurrent() {
   }
   if (initialSessionRefresh) await initialSessionRefresh;
   const topK = Number(dom.topKInput.value || "5");
+  const scope = dom.askScopeInput.value.trim();
   const sessionId = state.activeSessionId;
   const request = ++state.requests.prompt;
   setOperationStatus("loading", "正在生成回答…");
@@ -584,7 +586,7 @@ async function askCurrent() {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
-      question, topK, sessionId,
+      question, topK, sessionId, ...(scope ? { scope } : {}),
     }),
   });
   if (request !== state.requests.prompt || state.activeSessionId !== sessionId) return;
@@ -600,7 +602,7 @@ async function askCurrent() {
   saveCache();
   renderAll();
   pushActivity(`Ask completed: ${question}`);
-  const status = { cited: "回答已附原文和版本。", insufficient: "证据不足，未生成结论。",
+  const status = { clarification: "请补充系统、文件范围或版本。", cited: "回答已附原文和版本。", insufficient: "证据不足，未生成结论。",
     disabled: "模型未启用，已显示检索到的原文。", debug: "调试模式，显示的是提示词。" };
   setOperationStatus("success", status[json.evidenceStatus] || "回答完成。");
   dom.promptInput.value = "";

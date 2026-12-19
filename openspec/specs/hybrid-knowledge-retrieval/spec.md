@@ -21,6 +21,8 @@ The system SHALL expose hybrid retrieval through one `retrieve(KnowledgeQuery) -
 
 The Module SHALL use `LuceneBm25LexicalRetriever` as a lexical recall Adapter and preserve BM25's source-internal ordering for its own candidates. A Lucene candidate MUST be associated with a stable knowledge object ID, input content hash, and projection version before it can be presented as current knowledge; an unmappable or stale candidate MUST be excluded or explicitly marked with a diagnostic.
 
+For a query containing adjacent Han characters and no Japanese kana, Latin letters or digits, a Lucene candidate MUST contain at least one adjacent pair from the query in an indexed field.
+
 #### Scenario: Return a current traceable BM25 candidate
 
 - **WHEN** a Lucene document matches a query and its object ID, content hash, and projection version match current Store state

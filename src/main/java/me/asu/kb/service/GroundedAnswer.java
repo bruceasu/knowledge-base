@@ -12,6 +12,8 @@ import me.asu.kb.ask.SourceReference;
 /** Resolve citations against the actual excerpts, never against model-supplied paths or summaries. */
 record GroundedAnswer(String text, String status) {
   static final GroundedAnswer UNKNOWN = new GroundedAnswer("在本地知识库中未找到足够依据。", "insufficient");
+  private static final GroundedAnswer CLARIFY_SCOPE =
+      new GroundedAnswer("请先说明要查询的系统、文件范围或版本。", "clarification");
   private static final ObjectMapper JSON = new ObjectMapper().enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS);
   private static final Pattern CITATION = Pattern.compile("(?i)\\[\\s*S\\d+[^\\]]*]");
 
@@ -19,6 +21,9 @@ record GroundedAnswer(String text, String status) {
     if (raw == null || raw.isBlank() || raw.length() > 64_000) return UNKNOWN;
     try {
       Map<?, ?> result = JSON.readValue(raw, Map.class);
+      if (result != null && result.size() == 1 && Boolean.TRUE.equals(result.get("clarifyScope"))) {
+        return CLARIFY_SCOPE;
+      }
       if (result == null || !(result.get("claims") instanceof List<?> claims)
           || claims.isEmpty() || claims.size() > 20) return UNKNOWN;
       List<String> answer = new ArrayList<>();
@@ -34,6 +39,20 @@ record GroundedAnswer(String text, String status) {
       return new GroundedAnswer(String.join("\n\n", answer), "cited");
     } catch (com.fasterxml.jackson.core.JsonProcessingException malformed) {
       return UNKNOWN;
+    }
+  }
+
+  static String searchRewrite(String raw, String question) {
+    if (raw == null || raw.isBlank() || raw.length() > 4096) return null;
+    try {
+      Map<?, ?> result = JSON.readValue(raw, Map.class);
+      if (result == null || !(result.get("query") instanceof String value)) return null;
+      String query = value.strip();
+      if (query.length() > 256 || query.equalsIgnoreCase(question.strip())
+          || query.codePoints().noneMatch(Character::isLetterOrDigit)) return null;
+      return query;
+    } catch (com.fasterxml.jackson.core.JsonProcessingException malformed) {
+      return null;
     }
   }
 

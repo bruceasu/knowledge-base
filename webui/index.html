@@ -60,7 +60,9 @@
           <div class="composer-actions">
             <div class="mode-panels">
               <div data-mode-panel="search"><label class="field inline-field"><span>结果数量</span><input id="limitInput" type="number" min="1" value="10" /></label></div>
-              <div data-mode-panel="ask" hidden><label class="field inline-field"><span>引用片段数</span><input id="topKInput" type="number" min="1" value="5" /></label></div>
+              <div data-mode-panel="ask" hidden><label class="field inline-field"><span>引用片段数</span><input id="topKInput" type="number" min="1" value="5" /></label>
+                <label class="field inline-field"><span>文件范围</span><input id="askScopeInput" type="text" placeholder="全部，或输入目录（如 docs/task）" /></label>
+              </div>
             </div>
             <button id="primaryActionBtn" type="submit">开始检索</button>
           </div>

@@ -388,18 +388,17 @@ public final class DefaultKnowledgeAgentFacade implements KnowledgeAgentFacade {
     }
     String normalized = rawPath.replace('\\', '/');
     try {
-      Path path = Path.of(rawPath);
+      Path path = Path.of(normalized);
+      for (Path segment : path) {
+        if ("..".equals(segment.toString())) {
+          throw new InvalidPathException(normalized, "parent path segment");
+        }
+      }
       if (path.isAbsolute() || normalized.startsWith("/") || normalized.matches("(?i)^[a-z]:/.*")) {
         while (normalized.startsWith("/")) {
           normalized = normalized.substring(1);
         }
-        normalized = "virtual-projects/" + projectId + "/" + normalized;
-      }
-      Path safe = Path.of(normalized);
-      for (Path segment : safe) {
-        if ("..".equals(segment.toString())) {
-          throw new InvalidPathException(normalized, "parent path segment");
-        }
+        return "virtual-projects/" + projectId + "/" + normalized;
       }
       return normalized;
     } catch (InvalidPathException failure) {

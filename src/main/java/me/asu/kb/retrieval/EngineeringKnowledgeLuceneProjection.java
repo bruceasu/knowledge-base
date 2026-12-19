@@ -12,6 +12,7 @@ import java.util.Optional;
 import me.asu.kb.core.knowledge.KnowledgeObject;
 import me.asu.kb.core.knowledge.ObjectType;
 import me.asu.kb.core.knowledge.SourceRef;
+import me.asu.kb.search.HanPhraseFilter;
 import me.asu.kb.store.SqliteKnowledgeStore;
 import org.apache.lucene.analysis.Analyzer;
 import org.apache.lucene.analysis.standard.StandardAnalyzer;
@@ -110,14 +111,15 @@ final class EngineeringKnowledgeLuceneProjection implements Closeable {
       return List.of();
     }
     try {
+      String[] fields = {"title", "content", "metadata"};
       MultiFieldQueryParser parser =
           new MultiFieldQueryParser(
-              new String[] {"title", "content", "metadata"},
+              fields,
               analyzer,
               Map.of("title", 4.0f, "metadata", 2.0f, "content", 1.0f));
       BooleanQuery.Builder query = new BooleanQuery.Builder();
-      query.add(
-          parser.parse(MultiFieldQueryParser.escape(request.text())), BooleanClause.Occur.MUST);
+      Query lexical = parser.parse(MultiFieldQueryParser.escape(request.text()));
+      query.add(HanPhraseFilter.apply(request.text(), lexical, fields), BooleanClause.Occur.MUST);
       query.add(
           new TermQuery(new Term("workspace_id", request.workspaceId())),
           BooleanClause.Occur.FILTER);

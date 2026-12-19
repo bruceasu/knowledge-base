@@ -190,6 +190,10 @@ The document index MUST exclude inactive roots before applying the requested sou
 
 With a configured embedding model, standard document ingestion and explicit index rebuild compute chunk vectors. Ask retrieves active chunks independently by full text and cosine similarity. Semantic candidates must match the query model and dimensions and meet the configured similarity floor. Without a model, eligible vector or available query embedding service, ask uses the existing lexical evidence. With no evidence it returns the existing insufficient-evidence answer.
 
+For a query containing adjacent Han characters and no Japanese kana, Latin letters or digits, a lexical match MUST contain at least one adjacent pair from the query in an indexed field. Semantic candidates remain independently eligible.
+
+Document ask MAY take a workspace-relative directory scope. Both original and rewritten queries MUST use the same eligible documents within that directory. For eligible natural-language questions with a generation provider, document ask SHOULD use one bounded rewrite in addition to the original question, merge results by chunk, and fall back to the original on rewrite failure. The final answer MUST use the original question and current, verified excerpts. If evidence points to conflicting system or version scopes, the answer MAY ask the caller to specify the scope.
+
 #### Scenario: A paraphrase has no lexical match
 
 - WHEN a question and an active chunk match semantically above the configured threshold

@@ -58,7 +58,8 @@ public final class KnowledgeBaseDocumentApplication
       case RESTORE_REVISION -> knowledgeBase.restoreRevision(requiredLong(values, "id"), requiredLong(values, "revision"));
       case LIST_TRASH -> Map.of("ok", true, "operation", "trash", "entries", knowledgeBase.trashEntries());
       case RESTORE_TRASH -> knowledgeBase.restoreDocument(requiredLong(values, "id"));
-      case ASK -> knowledgeBase.ask(optionalLong(values, "sessionId"), requiredText(values, "question"), integer(values, "topK", 5));
+      case ASK -> knowledgeBase.ask(optionalLong(values, "sessionId"), requiredText(values, "question"),
+          integer(values, "topK", 5), values.containsKey("scope") ? confinedPath(values, "scope") : null);
       case LIST_SESSIONS -> Map.of("ok", true, "operation", "session-list", "sessions", knowledgeBase.sessions().list());
       case CREATE_SESSION -> sessionCreate(values);
       case GET_SESSION -> sessionGet(values);

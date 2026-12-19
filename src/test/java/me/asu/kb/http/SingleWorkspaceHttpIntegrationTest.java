@@ -187,6 +187,86 @@ class SingleWorkspaceHttpIntegrationTest {
   }
 
   @Test
+  void searchesVirtualProjectWithAnAbsoluteSourcePath() throws Exception {
+    Path root = tempDirectory.resolve("project-workspace");
+    int port = freePort();
+    try (var app = new SingleWorkspaceHttpApp(openProductionService(root), port)) {
+      app.start();
+      var client = HttpClient.newHttpClient();
+      waitForHealth(client, port);
+
+      Path file = Files.createDirectories(root.resolve("project")).resolve("manual.md");
+      Files.writeString(file, "# Manual\n\nThe marker is projectquartz.\n控制台监听地址。\n");
+      var created = postJson(client, port, "/api/virtual-projects", Map.of("name", "Manual"));
+      assertEquals(200, created.statusCode(), created.body());
+      var body = OKJSON.toJson(created.body(), Map.class, OKJSON.OPTIONS_DIRECT_ACCESS_PROPERTY_ENABLE);
+      String projectId = (String) ((Map<?, ?>) body.get("project")).get("id");
+      String projectPath = "/api/virtual-projects/" + projectId;
+
+      var resource = postJson(client, port, projectPath + "/resources",
+          Map.of("kind", "FILE", "sourcePath", file.toAbsolutePath().toString()));
+      assertEquals(200, resource.statusCode(), resource.body());
+      var synced = client.send(
+          HttpRequest.newBuilder(uri(port, projectPath + "/sync"))
+              .POST(HttpRequest.BodyPublishers.noBody())
+              .build(),
+          HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+      assertEquals(200, synced.statusCode(), synced.body());
+
+      var found = get(client, port, "/api/knowledge/search?query=projectquartz&virtualProjectId="
+          + encode(projectId));
+      assertEquals(200, found.statusCode(), found.body());
+      var results = OKJSON.toJson(found.body(), Map.class, OKJSON.OPTIONS_DIRECT_ACCESS_PROPERTY_ENABLE);
+      var items = (List<?>) ((Map<?, ?>) results.get("data")).get("items");
+      var projectResult = items.stream().map(Map.class::cast)
+          .filter(item -> "VIRTUAL_PROJECT".equals(item.get("scope")))
+          .findFirst().orElseThrow();
+      assertEquals(projectId, projectResult.get("virtualProjectId"));
+      var source = (Map<?, ?>) projectResult.get("source");
+      String locator = (String) source.get("relativePath");
+      assertTrue(locator.startsWith("virtual-projects/" + projectId + "/"), locator);
+      assertTrue(locator.endsWith("/project/manual.md"), locator);
+
+      String projectSelector = "&virtualProjectId=" + encode(projectId);
+      var related = get(client, port, "/api/knowledge/search?query=" + encode("监听地址") + projectSelector);
+      assertEquals(200, related.statusCode(), related.body());
+      assertTrue(related.body().contains("VIRTUAL_PROJECT"), related.body());
+      var unrelated = get(client, port, "/api/knowledge/search?query=" + encode("址控听台") + projectSelector);
+      assertEquals(200, unrelated.statusCode(), unrelated.body());
+      var unrelatedResults = OKJSON.toJson(unrelated.body(), Map.class, OKJSON.OPTIONS_DIRECT_ACCESS_PROPERTY_ENABLE);
+      var unrelatedItems = (List<?>) ((Map<?, ?>) unrelatedResults.get("data")).get("items");
+      assertTrue(unrelatedItems.stream().map(Map.class::cast)
+          .noneMatch(item -> "VIRTUAL_PROJECT".equals(item.get("scope"))), unrelated.body());
+    }
+  }
+
+  @Test
+  void asksOnlyWithinTheRequestedWorkspaceDirectory() throws Exception {
+    Path root = tempDirectory.resolve("scoped-ask-workspace");
+    int port = freePort();
+    try (var app = new SingleWorkspaceHttpApp(openProductionService(root), port)) {
+      app.start();
+      var client = HttpClient.newHttpClient();
+      waitForHealth(client, port);
+      for (String folder : List.of("task", "task-archive")) {
+        Path file = Files.createDirectories(root.resolve(folder)).resolve(folder + ".md");
+        Files.writeString(file, "# " + folder + "\n\nThe marker is scopequartz.\n");
+        var imported = postJson(client, port, "/api/ingest/dir", Map.of("root", folder));
+        assertEquals(200, imported.statusCode(), imported.body());
+      }
+      var scoped = postJson(client, port, "/api/ask",
+          Map.of("question", "scopequartz", "scope", "task", "topK", 3));
+      assertEquals(200, scoped.statusCode(), scoped.body());
+      var body = OKJSON.toJson(scoped.body(), Map.class, OKJSON.OPTIONS_DIRECT_ACCESS_PROPERTY_ENABLE);
+      var sources = (List<?>) body.get("sources");
+      assertEquals(1, sources.size(), scoped.body());
+      assertTrue(((String) ((Map<?, ?>) sources.get(0)).get("path")).endsWith("task.md"), scoped.body());
+      var escaped = postJson(client, port, "/api/ask", Map.of("question", "scopequartz", "scope", "../"));
+      assertEquals(400, escaped.statusCode(), escaped.body());
+    }
+  }
+
+  @Test
   void askWithOneSourceSkipsThePreviousWinnerAfterDetach() throws Exception {
     Path root = tempDirectory.resolve("ranked-workspace");
     int port = freePort();

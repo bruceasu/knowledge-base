@@ -370,7 +370,8 @@ public final class SingleWorkspaceHttpApp implements AutoCloseable {
     // One answer may require a query embedding and one model turn. Imports may also
     // generate a summary and metadata. Keep unrelated operations on the normal budget.
     Duration deadline = switch (operation) {
-      case ASK -> Duration.ofSeconds(75);
+      // Document ask can make separate, bounded rewrite and answer calls to the model.
+      case ASK -> Duration.ofSeconds(135);
       case INGEST_FILE, INGEST_DIRECTORY, CREATE_DOCUMENT, UPDATE_DOCUMENT,
            RESTORE_REVISION, RESTORE_TRASH, REBUILD_INDEX -> Duration.ofSeconds(150);
       default -> REQUEST_DEADLINE;

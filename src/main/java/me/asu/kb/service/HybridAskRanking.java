@@ -17,10 +17,20 @@ final class HybridAskRanking {
   static List<SearchHit> merge(String question, List<SearchHit> lexical, List<SearchHit> semantic, int limit) {
     if (semantic.isEmpty()) return lexical.stream().limit(limit).toList();
     double semanticWeight = IDENTIFIER.matcher(question).find() ? 0.25 : 0.60;
+    return fuse(lexical, semantic, semanticWeight, limit);
+  }
+
+  static List<SearchHit> mergeQueries(List<SearchHit> original, List<SearchHit> rewritten, int limit) {
+    return fuse(original, rewritten, 0.5, limit);
+  }
+
+  private static List<SearchHit> fuse(List<SearchHit> first, List<SearchHit> second,
+      double secondWeight, int limit) {
+    if (second.isEmpty()) return first.stream().limit(limit).toList();
     Map<Long, Double> scores = new HashMap<>();
     Map<Long, SearchHit> chunks = new HashMap<>();
-    addRanks(lexical, 1 - semanticWeight, scores, chunks);
-    addRanks(semantic, semanticWeight, scores, chunks);
+    addRanks(first, 1 - secondWeight, scores, chunks);
+    addRanks(second, secondWeight, scores, chunks);
     return chunks.values().stream()
         .sorted(Comparator.<SearchHit>comparingDouble(hit -> scores.get(hit.chunkId())).reversed()
             .thenComparingLong(SearchHit::chunkId))

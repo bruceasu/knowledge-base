@@ -88,6 +88,103 @@ class GroundedAnswerTest {
   }
 
   @Test
+  void rewritesQuestionsAndAnswersFromTheSelectedVersion() throws Exception {
+    Path current = Files.createDirectories(workspace.resolve("task"));
+    Path old = Files.createDirectories(workspace.resolve("workflow"));
+    var rewrites = new AtomicInteger();
+    try (var kb = new KnowledgeBase(workspace, prompt -> {
+      if (prompt.startsWith("Rewrite the question")) {
+        rewrites.incrementAndGet();
+        return prompt.contains("冷氣") ? "{\"query\":\"空调滤网更换\"}"
+            : "{\"query\":\"任务请求断线重送 requestId\"}";
+      }
+      if (!prompt.contains("[Evidence]")) return "";
+      if (prompt.contains("Idempotency-Key")) return "{\"clarifyScope\":true}";
+      return """
+          {"claims":[{"text":"重送時沿用同一個 requestId。","source":"S1","quote":"任务请求断线重送沿用 requestId。"}]}
+          """;
+    })) {
+      kb.ingest(Files.writeString(current.resolve("task.md"), "任务请求断线重送沿用 requestId。"), null);
+      kb.ingest(Files.writeString(old.resolve("workflow.md"), "任务请求断线重送使用 Idempotency-Key，兼容 requestId。"), null);
+      for (String question : List.of("送單斷線，點避免開多張單？", "网断了又寄会不会变成两单？",
+          "The line went dead while sending, how do I avoid a duplicate?",
+          "通信が切れたときに二重登録を防ぐには？")) {
+        var result = kb.ask(null, question, 3, current);
+        assertEquals("cited", result.evidenceStatus());
+        assertEquals(1, result.sources().size());
+        assertTrue(result.sources().get(0).path().endsWith("task.md"));
+        assertTrue(result.answer().contains("requestId"));
+        assertTrue(result.prompt().endsWith(question + "\n"));
+        assertFalse(result.prompt().contains("Idempotency-Key"));
+      }
+      assertEquals("clarification", kb.ask("How should I resend my request after a disconnect?", 3).evidenceStatus());
+      var unsupported = kb.ask(null, "點樣更換辦公室冷氣隔塵網？", 3, current);
+      assertEquals("insufficient", unsupported.evidenceStatus());
+      assertTrue(unsupported.sources().isEmpty());
+      assertEquals(6, rewrites.get());
+    }
+  }
+
+  @Test
+  void keepsOriginalHitsWhenRewriteFailsOrReturnsDifferentTerms() throws Exception {
+    for (boolean fail : List.of(false, true)) {
+      try (var kb = new KnowledgeBase(Files.createDirectories(workspace.resolve("case-" + fail)), prompt -> {
+        if (prompt.startsWith("Rewrite the question")) {
+          if (fail) throw new IllegalStateException("rewrite unavailable");
+          return "{\"query\":\"unmatched rewritten phrase\"}";
+        }
+        return prompt.contains("[Evidence]") ? VALID : "";
+      })) {
+        Path file = workspace.resolve("case-" + fail).resolve("leave.md");
+        kb.ingest(Files.writeString(file, "Annual leave requires supervisor approval."), null);
+        assertEquals("cited", kb.ask("annual leave", 1).evidenceStatus());
+      }
+    }
+  }
+
+  @Test
+  void answersCantoneseQuestionFromJapaneseDocumentWithoutLanguageMetadata() throws Exception {
+    String quote = "期限切れのトークンを再発行する。";
+    try (var kb = new KnowledgeBase(workspace, prompt -> {
+      if (prompt.startsWith("Rewrite the question")) {
+        assertTrue(prompt.contains("English or Japanese"));
+        return "{\"query\":\"トークン 再発行\"}";
+      }
+      if (!prompt.contains("[Evidence]")) return "";
+      return """
+          {"claims":[{"text":"過期嘅權杖要重新發行。","source":"S1","quote":"%s"}]}
+          """.formatted(quote);
+    })) {
+      kb.ingest(Files.writeString(workspace.resolve("access.md"), quote), null);
+      var answer = kb.ask("張通行證過咗期要點搞？", 3);
+      assertEquals("cited", answer.evidenceStatus());
+      assertTrue(answer.answer().contains("過期嘅權杖"));
+      assertTrue(answer.answer().contains(quote));
+      assertTrue(answer.sources().get(0).path().endsWith("access.md"));
+    }
+  }
+
+  @Test
+  void retainsKanaMatchesWhenJapaneseQueryAlsoHasUnmatchedKanji() throws Exception {
+    try (var kb = new KnowledgeBase(workspace, new DisabledLlmClient())) {
+      kb.ingest(Files.writeString(workspace.resolve("access.md"), "トークンを再発行する。"), null);
+      assertFalse(kb.ask("管理画面でトークン", 3).sources().isEmpty());
+    }
+  }
+
+  @Test
+  void doesNotTreatScatteredHanCharactersAsEvidence() throws Exception {
+    try (var kb = new KnowledgeBase(workspace, new DisabledLlmClient())) {
+      kb.ingest(Files.writeString(workspace.resolve("deploy.md"), "控制台监听地址。"), null);
+      var unrelated = kb.ask("址控听台", 3);
+      assertEquals("insufficient", unrelated.evidenceStatus());
+      assertTrue(unrelated.sources().isEmpty());
+      var related = kb.ask("监听地址", 3);
+      assertFalse(related.sources().isEmpty());
+    }
+  }
+
+  @Test
   void disabledGenerationStillReturnsAnExactExcerptAroundALateMatch() throws Exception {
     var text = "🗓 ".repeat(4500) + "latekeyword";
     try (var kb = new KnowledgeBase(workspace, new DisabledLlmClient())) {
