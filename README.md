@@ -18,11 +18,11 @@ Requirements: JDK 17+, Maven 3.9+, and an empty writable workspace directory.
 
 ```bash
 mvn clean package
-cp config-example.toml config.toml
-java -jar target/knowledge-base-1.0.0-SNAPSHOT.jar --config config.toml --llm-provider echo
+test -e config-dev.toml || cp config-example.toml config-dev.toml
+java -jar target/knowledge-base-1.0.0-SNAPSHOT.jar --config config-dev.toml --llm-provider echo
 ```
 
-The commands above use these effective settings:
+For a fresh `config-dev.toml`, the example settings are:
 
 ```toml
 workspace_root = "./service-workspace"
@@ -42,7 +42,7 @@ curl http://127.0.0.1:8080/api/ready
 - WebUI: <http://127.0.0.1:8080/>
 - Management: <http://127.0.0.1:8080/webui/manage.html>
 
-Once readiness returns HTTP 200, open a second shell in the directory containing `config.toml`. Create a sample file, import it, and search for a word that appears only in its body:
+Once readiness returns HTTP 200, open a second shell in the directory containing `config-dev.toml`. Create a sample file, import it, and search for a word that appears only in its body:
 
 ```bash
 mkdir -p service-workspace/docs
@@ -58,6 +58,12 @@ In the second response, `sources[0].path` should end with `first-import.md` and 
 The ingestion path must be inside the configured workspace. The [Chinese user
 and deployment guide](docs/user-guide.zh.md) covers configuration, daily usage,
 personal collection, backup, upgrade, and troubleshooting.
+
+## Development
+
+From the repository root, start from source with `KB_CONFIG="$PWD/config-dev.toml" bash scripts/start-maven.sh`. The development guide includes the equivalent PowerShell command and explains how to use a separate workspace and port for development. [Development and maintenance guide](docs/user-guide.zh.md#开发工作流)
+
+If Maven reports `exactly one workspace root is required`, check which configuration file the launcher actually loaded and whether it supplies `workspace_root`. To select a file explicitly with Maven Exec, pass `-Dexec.args=--config config-dev.toml` as one argument. [Configuration precedence](docs/user-guide.zh.md#配置来源与优先级)
 
 ## Runtime boundaries
 

@@ -1,6 +1,6 @@
 # knowledge-base 用户与部署手册
 
-本文是当前单工作区版本的快速开始、部署、使用和运维说明。
+本文涵盖单工作区服务的快速开始、源码开发、配置维护、部署和运维。
 
 > 一个进程只支持一个本地 workspace。旧 `/api/v1`、逻辑 workspace 注册/选择和旧 CLI 已移除，也不提供旧数据自动迁移。
 
@@ -35,51 +35,23 @@ mvn clean package
 
 产物是 `target/knowledge-base-1.0.0-SNAPSHOT.jar`，默认入口为 `me.asu.kb.http.SingleWorkspaceHttpServerMain`。
 
-仓库提供便捷脚本：`scripts/start-maven.sh`（PowerShell 使用 `scripts/start-maven.ps1`）通过 Maven 编译并直接启动应用入口；程序自动读取 `~/.config/knowledge/config.toml`，也可通过 `KB_CONFIG` 选择其他文件。发布后可用 `scripts/start-jar.sh` 或 `scripts/start-jar.ps1` 直接运行 Jar，并通过 `--config` 指定配置文件。
-
-```bash
-bash scripts/start-maven.sh
-KB_CONFIG=config-dev.toml bash scripts/start-maven.sh
-bash scripts/start-jar.sh --config config.toml
-```
-
-发行包生成到 `target/distributions/`：
-
-- `scripts/package-with-jre.sh` / `scripts/package-with-jre.ps1`：生成包含可执行 Jar、精简 JRE、启动脚本、配置示例和文档的 ZIP。需要 JDK 17+（含 `jdeps`、`jlink`）；运行时与打包主机的操作系统和 CPU 架构匹配。
-- `scripts/package-without-jre.sh` / `scripts/package-without-jre.ps1`：生成相同内容但不附带 JRE 的 ZIP；目标机器需安装 Java 17+。
-
-Windows PowerShell 示例：
-
-```powershell
-$env:KB_CONFIG = ".\config.toml"
-.\scripts\start-maven.ps1
-.\scripts\package-with-jre.ps1
-.\scripts\package-without-jre.ps1
-```
-
 ### 配置
 
-Linux/macOS：
+从仓库根目录创建开发配置。如果文件已经存在，保留原有内容并直接编辑。
 
 ```bash
-cp config-example.toml config.toml
+test -e config-dev.toml || cp config-example.toml config-dev.toml
 ```
 
 PowerShell：
 
 ```powershell
-Copy-Item config-example.toml config.toml
+if (-not (Test-Path -LiteralPath .\config-dev.toml)) {
+    Copy-Item config-example.toml config-dev.toml
+}
 ```
 
-需要使用自动发现配置时，把配置放到用户目录：
-
-```bash
-mkdir -p ~/.config/knowledge
-cp config-example.toml ~/.config/knowledge/config.toml
-cp env.example ~/.config/knowledge/env
-```
-
-`config-example.toml` 中的 workspace 路径相对配置文件解析，请按实际数据目录修改。也可以继续使用项目目录中的 `config.toml` 并通过 `--config config.toml` 显式指定。
+`workspace_root` 的相对路径以配置文件所在目录为准。下面的值会把工作区放在仓库根目录的 `service-workspace/`。
 
 最小配置：
 
@@ -94,7 +66,7 @@ llm_provider = "echo"
 ### 启动与验证
 
 ```bash
-java -jar target/knowledge-base-1.0.0-SNAPSHOT.jar --config config.toml
+java -jar target/knowledge-base-1.0.0-SNAPSHOT.jar --config config-dev.toml
 ```
 
 另开终端：
@@ -137,9 +109,41 @@ $result.sources | Select-Object path, snippet
 
 导入请求返回 `ok: true`。问答响应的 `sources[0].path` 应以 `first-import.md` 结尾，`snippet` 中应有 `kbquartzfox`。这两个字段可验证文档索引已经能搜到刚导入的正文。工程知识对象使用另一条检索入口 `/api/knowledge/search`。在管理页导入文件或同步目录后，可点击「查询刚导入的文件」，输入正文关键词并查看引用。
 
+### 开发工作流
+
+开发时从仓库根目录用 Maven 编译并启动 HTTP 入口。Linux/macOS 可用启动脚本。
+
+```bash
+KB_CONFIG="$PWD/config-dev.toml" bash scripts/start-maven.sh
+```
+
+PowerShell 可直接调用同一个 Maven 入口。将整个 `-Dexec.args=...` 作为一个参数传入。
+
+```powershell
+mvn compile org.codehaus.mojo:exec-maven-plugin:3.5.0:java `
+    '-Dexec.mainClass=me.asu.kb.http.SingleWorkspaceHttpServerMain' `
+    '-Dexec.args=--config config-dev.toml'
+```
+
+如果启动脚本显式传入 `--config config.toml`，该参数优先于 `KB_CONFIG`。要切换配置，使用上面的 Maven 命令并替换文件名。
+
+服务启动后，用 `/api/health` 和 `/api/ready` 验证状态。开发服务与日常实例并行运行时，为开发配置使用独立的 `workspace_root` 和 `port`，并检查 `KB_WORKSPACE_ROOT`、`KB_PORT` 是否覆盖了 TOML。
+
+修改配置加载或校验代码后，可运行两个相关测试类。构建发布用 Jar 使用 `mvn clean package`。
+
+```text
+mvn "-Dtest=SingleWorkspaceLauncherTest,SingleWorkspaceServiceConfigTest" test
+```
+
+发布后可用 `scripts/start-jar.sh` 或 `scripts/start-jar.ps1` 启动，并传入 `--config`。如需 ZIP，运行 `scripts/package-with-jre.sh` 或 `scripts/package-without-jre.sh`，PowerShell 使用同名 `.ps1`。产物位于 `target/distributions/`。带 JRE 的版本需要 JDK 自带的 `jdeps`、`jlink`，并与打包主机的操作系统和架构匹配。不带 JRE 的版本要求目标机器安装 Java 17+。
+
 ## 4. 配置参考
 
-配置文件是平面 TOML，不支持 `[section]`。若未提供 `--config` 或 `KB_CONFIG`，程序自动读取 `~/.config/knowledge/config.toml`（不存在时继续使用环境变量和程序默认值）。程序同时读取 `~/.config/knowledge/env`，支持 `KEY=VALUE`、`export KEY=VALUE` 和注释，不会执行 shell 命令。
+### 配置来源与优先级
+
+配置文件使用平面的 `key = value` 格式。启动器按 `--config`、`KB_CONFIG`、用户目录中的 `.config/knowledge/config.toml` 的顺序选择 TOML。Windows 的自动路径为 `$HOME\.config\knowledge\config.toml`。仓库当前目录中的 TOML 需要显式选择。自动路径不存在时，仍可通过 CLI 或环境变量提供必填值。
+
+无论选用哪个 TOML，启动器都会读取当前服务账号用户目录中的 `.config/knowledge/env`（如存在）。该文件支持 `KEY=VALUE`、`export KEY=VALUE` 和注释，按文本解析。格式见 [env.example](../env.example)。
 
 配置优先级从高到低为：CLI 参数 > 系统环境变量 > `~/.config/knowledge/env` > TOML > 程序默认值。配置项环境变量使用 `KB_` 加大写配置键，例如 `KB_PORT`、`KB_WORKSPACE_ROOT`、`KB_LLM_PROVIDER`；`OPENAI_API_KEY` 和 `DEEPSEEK_API_KEY` 也可直接设置对应密钥。TOML 值支持 `${ENV_NAME}` 展开，优先读取系统环境变量，再读取 `env` 文件中的变量；引用的变量未定义时启动失败。相对 TOML 中的 `workspace_root` 按配置文件所在目录解析；环境变量或 CLI 提供的相对路径按启动进程当前目录解析。CLI 使用 `--kebab-case`，TOML 使用 `snake_case`；`--config` 只能出现一次。
 
@@ -347,6 +351,14 @@ MCP 入口已退役。秘书使用 HTTP API 1.0；参见 [接入契约](handoffs
 
 ## 9. 日常运维
 
+### 配置维护
+
+1. 用 [config-example.toml](../config-example.toml) 对照核对参数。把部署配置保存在发布目录之外，用绝对路径指定配置文件和生产环境的 `workspace_root`。移动 TOML 前，先确认相对路径解析后是否仍指向原工作区。
+2. 将 API 密钥放入服务账号的进程环境或受访问权限保护的 `env` 文件。提交代码前检查本地 TOML、密钥文件和待提交差异。升级前单独备份实际使用的 TOML 和密钥文件，限制备份的访问权限。
+3. 变更前记录实际的配置文件路径、工作区和端口。先核对 CLI 和环境覆盖项，再正常停止并重启服务。重启后依次检查 `/api/health`、`/api/ready` 和实际使用的导入、搜索或模型功能。
+
+### 状态检查
+
 - liveness：`GET /api/health`
 - readiness：`GET /api/ready`
 - 详细状态：`GET /api/status`
@@ -386,7 +398,9 @@ SQLite 是业务状态权威，Lucene 可重建。维护清理使用 `POST /api/
 
 | 现象 | 处理 |
 | --- | --- |
-| 必须配置一个 workspace | 只保留一个 `workspace_root` 或 `--workspace-root` |
+| Maven 报 `exactly one workspace root is required` | 确认启动命令选中了预期 TOML，且文件提供有效的 `workspace_root`。若直接调用 Maven Exec，用 `"-Dexec.args=--config config-dev.toml"` 指定文件。若已传启动参数，检查是否重复提供了 `--workspace-root`。 |
+| `configuration file does not exist` | 检查 `--config`、`KB_CONFIG` 和进程启动目录。工作目录可能变化时，优先传绝对路径。 |
+| 修改 TOML 后仍使用原工作区或端口 | 检查所选文件，再检查 CLI、进程环境和用户目录 `env` 中的 `KB_WORKSPACE_ROOT`、`KB_PORT`。确认服务已重启。 |
 | `obsolete workspace field` | 删除旧 `workspace*`/`server_root*`，改用 `workspace_root` |
 | TOML 解析失败 | 使用平面 `key = value`，检查 section、重复 key 和环境变量 |
 | 端口失败 | 确认值为 1–65535，并检查端口占用 |

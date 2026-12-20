@@ -7,7 +7,7 @@
 - 一个进程拥有一个 `workspace_root`。
 - HTTP/WebUI 默认入口是 `me.asu.kb.http.SingleWorkspaceHttpServerMain`。
 - MCP 显式入口已移除；使用 `/api/secretary` 契约。
-- 两个入口各自打开完整 composition，不能同时指向同一个 workspace。
+- 每个 HTTP 服务进程打开完整的服务组件，同一 workspace 由一个进程独占。
 - SQLite 与 Lucene 构造、生命周期和关闭由 application/runtime 层负责，不属于 transport。
 
 ## 配置合同
@@ -39,7 +39,7 @@ java -jar target/knowledge-base-1.0.0-SNAPSHOT.jar \
 
 HTTP 操作的等待上限通常为 10 秒。文件问答上限为 75 秒，可能触发摘要、元数据或向量生成的导入、创建、更新、恢复及重建操作上限为 150 秒。SDK 聊天和 Codex 单次生成等待 60 秒，SDK 向量请求设置为 5 秒。大批量导入仍可能超时，请检查保存和索引状态。外部代理的超时需按实际部署核对。
 
-开发验证可从仓库根目录运行 `bash scripts/start-maven.sh`；脚本通过 Maven Exec 插件启动应用入口，启动器自动读取 `~/.config/knowledge/config.toml`。Windows PowerShell 使用 `scripts/start-maven.ps1`。若要选择其他配置文件，可设置 `KB_CONFIG` 或显式传入 `--config`。部署包解压后用包内 `scripts/start-jar.sh` 或 `scripts/start-jar.ps1` 启动；它会优先使用包内 `jre/`，否则从 `JAVA_HOME` 或 `PATH` 查找 Java。
+开发启动的 Bash 和 PowerShell 命令见[开发工作流](user-guide.zh.md#开发工作流)。直接调用 Maven Exec 时，在 `-Dexec.args` 中传入 `--config` 可显式选择配置文件。部署包解压后用包内 `scripts/start-jar.sh` 或 `scripts/start-jar.ps1` 启动。脚本优先使用包内 `jre/`，其次检查 `JAVA_HOME`，最后查找 `PATH`。
 
 通过 `scripts/package-with-jre.sh` / `.ps1` 生成带精简 JRE 的平台专用 ZIP；通过 `scripts/package-without-jre.sh` / `.ps1` 生成不带 JRE 的 ZIP。产物写入 `target/distributions/`。带 JRE 版本必须在目标操作系统和架构上分别打包；不带 JRE 的版本要求目标主机安装 Java 17+。
 

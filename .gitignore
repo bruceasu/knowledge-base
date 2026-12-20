@@ -6,3 +6,4 @@
 target/
 *.class
 service-workspace
+.config.toml

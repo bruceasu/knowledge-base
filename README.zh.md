@@ -23,7 +23,9 @@ mvn clean package
 复制并编辑配置：
 
 ```powershell
-Copy-Item config-example.toml config.toml
+if (-not (Test-Path -LiteralPath .\config-dev.toml)) {
+    Copy-Item config-example.toml config-dev.toml
+}
 ```
 
 ```toml
@@ -35,7 +37,7 @@ llm_provider = "echo"
 启动 HTTP/WebUI：
 
 ```bash
-java -jar target/knowledge-base-1.0.0-SNAPSHOT.jar --config config.toml
+java -jar target/knowledge-base-1.0.0-SNAPSHOT.jar --config config-dev.toml
 ```
 
 要在启动时自动加载配置，请将编辑好的文件保存为 `$HOME\.config\knowledge\config.toml`（Windows PowerShell）或 `~/.config/knowledge/config.toml`（Linux/macOS）。在未设置 `KB_CONFIG` 时，直接运行 `java -jar target/knowledge-base-1.0.0-SNAPSHOT.jar` 即可，无需传入 `--config`。如果移动现有配置文件，建议将 `workspace_root` 写为原工作区的绝对路径，因为相对路径会以配置文件所在目录为基准。
@@ -50,7 +52,7 @@ curl http://127.0.0.1:8080/api/ready
 - 使用页：<http://127.0.0.1:8080/>
 - 管理页：<http://127.0.0.1:8080/webui/manage.html>
 
-等待 `/api/ready` 返回 HTTP 200 后，在 `config.toml` 所在目录另开 PowerShell。使用上面的 `echo` 配置，创建一份示例文件，导入后用只出现在正文里的词查找来源。
+等待 `/api/ready` 返回 HTTP 200 后，在 `config-dev.toml` 所在目录另开 PowerShell。使用上面的 `echo` 配置，创建一份示例文件，导入后用只出现在正文里的词查找来源。
 
 ```powershell
 New-Item -ItemType Directory -Force service-workspace/docs | Out-Null
@@ -67,18 +69,19 @@ $result.sources | Select-Object path, snippet
 
 完整步骤、Linux/Windows 部署、配置、API、个人资料收集、备份升级与排障见 [用户与部署手册](docs/user-guide.zh.md)。
 
-## 启动与打包脚本
+## 开发与打包
 
-`scripts/start-maven.sh` / `scripts/start-maven.ps1` 通过 Maven 编译并直接启动应用入口，启动器自动读取 `~/.config/knowledge/config.toml` 和 `~/.config/knowledge/env`；可用 `KB_CONFIG` 选择其他配置文件。直接启动 Jar 时也可使用 `--config`。
+在仓库根目录使用独立的开发配置启动。Bash 示例使用 `KB_CONFIG` 指定文件。Windows PowerShell 的 Maven 命令见[开发工作流](docs/user-guide.zh.md#开发工作流)。
 
 ```bash
-bash scripts/start-maven.sh
-KB_CONFIG=config-dev.toml bash scripts/start-maven.sh
+KB_CONFIG="$PWD/config-dev.toml" bash scripts/start-maven.sh
 bash scripts/package-with-jre.sh
 bash scripts/package-without-jre.sh
 ```
 
-PowerShell 脚本：`scripts\start-maven.ps1`、`scripts\package-with-jre.ps1`、`scripts\package-without-jre.ps1`。需要更换 Maven 启动配置时设置 `$env:KB_CONFIG` 后运行脚本。打包 ZIP 输出到 `target/distributions/`：`package-with-jre` 使用 JDK 17+ 的 `jdeps`/`jlink` 生成精简运行时，包只能运行于打包时相同的操作系统和架构；`package-without-jre` 不带运行时，目标机器需安装 Java 17+。两种包都包含 Jar、启动脚本、配置示例和使用/运维文档。
+如果 Maven 报 `exactly one workspace root is required`，先确认实际加载的配置，再检查其中的 `workspace_root`。仓库根目录里的 TOML 需要由启动命令或脚本选中。详见[配置来源与优先级](docs/user-guide.zh.md#配置来源与优先级)。
+
+用 `scripts/package-with-jre` 或 `scripts/package-without-jre` 的 `.sh` 或 `.ps1` 版本打包。ZIP 写入 `target/distributions/`。带 JRE 的包与打包主机的操作系统和架构匹配。不带 JRE 的包要求目标机器安装 Java 17+。
 
 ## 核心约束
 

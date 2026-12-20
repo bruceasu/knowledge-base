@@ -6,7 +6,8 @@ try {
         throw "Maven 3.9+ is required on PATH."
     }
     & mvn compile org.codehaus.mojo:exec-maven-plugin:3.5.0:java `
-        "-Dexec.mainClass=me.asu.kb.http.SingleWorkspaceHttpServerMain"
+        "-Dexec.mainClass=me.asu.kb.http.SingleWorkspaceHttpServerMain" `
+         "-Dexec.args=--config config.toml"
     exit $LASTEXITCODE
 }
 finally {

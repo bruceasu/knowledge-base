@@ -4,14 +4,14 @@
 workspace_root = "./service-workspace"
 
 # HTTP listener. Defaults to 8080.
-port = 8080
+port = 8081
 
 # DeepSeek chat uses DEEPSEEK_API_KEY from the service environment.
 llm_provider = "deepseek"
 
 # OpenAI-compatible provider settings.
 openai_url = "https://api.openai.com/v1/chat/completions"
-openai_model = "gpt-4o-mini"
+openai_model = "gpt-6-luna"
 openai_api_key = ""
 
 # DeepSeek provider settings.
