@@ -174,6 +174,11 @@ class SingleWorkspaceHttpIntegrationTest {
       HttpResponse<String> ingested = postJson(client, port, "/api/ingest/dir", Map.of("root", "docs"));
       assertEquals(200, ingested.statusCode(), ingested.body());
 
+      var rebuild = postJson(client, port, "/api/index/rebuild", Map.of("refreshEmbeddings", true));
+      assertEquals(200, rebuild.statusCode(), rebuild.body());
+      assertEquals(400, postJson(client, port, "/api/index/rebuild",
+          Map.of("refreshEmbeddings", "invalid")).statusCode());
+
       HttpResponse<String> answer = postJson(client, port, "/api/ask",
           Map.of("question", "kbquartzfox", "topK", 1));
       assertEquals(200, answer.statusCode(), answer.body());
@@ -327,6 +332,10 @@ class SingleWorkspaceHttpIntegrationTest {
       assertTrue(view.body().contains("# HTTP"), view.body());
       assertTrue(view.body().contains("HTTP Article"), view.body());
       assertTrue(view.body().contains("currentRevision"), view.body());
+
+      HttpResponse<String> invalidId = get(client, port, "/api/documents/invalid");
+      assertEquals(400, invalidId.statusCode());
+      assertTrue(invalidId.body().contains("id must be an integer"), invalidId.body());
 
       HttpResponse<String> conflict =
           patchJson(

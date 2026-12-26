@@ -11,7 +11,10 @@ import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.Statement;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 
+import me.asu.kb.embedding.EmbeddingVector;
 import me.asu.kb.embedding.FixedEmbeddingClient;
 import me.asu.kb.llm.EchoLlmClient;
 
@@ -54,6 +57,55 @@ class KnowledgeBaseEmbeddingTest {
       try (KnowledgeRepository repo = new KnowledgeRepository(tempDir.resolve("data/kb.sqlite"))) {
         List<Long> chunkIds = repo.findAllChunks().stream().map(KnowledgeRepository.ChunkRow::id).toList();
         assertFalse(repo.findChunkEmbeddingsByChunkIds(chunkIds).isEmpty());
+      }
+    }
+  }
+
+  @Test
+  void rebuildReusesMatchingVectorsAndCanRefreshThem() throws Exception {
+    Path root = Files.createDirectory(tempDir.resolve("docs"));
+    Files.writeString(root.resolve("first.md"), "Annual leave requires approval.");
+    Files.writeString(root.resolve("second.md"), "The release checklist requires a test report.");
+    AtomicInteger calls = new AtomicInteger();
+    var response = new AtomicReference<>(new EmbeddingVector("fixture", new float[]{1, 2}));
+    try (KnowledgeBase kb = new KnowledgeBase(tempDir, new EchoLlmClient(), text -> {
+      calls.incrementAndGet();
+      return response.get();
+    })) {
+      kb.sync(root);
+      try (KnowledgeRepository repo = new KnowledgeRepository(tempDir.resolve("data/kb.sqlite"))) {
+        var ids = repo.findAllChunks().stream().map(KnowledgeRepository.ChunkRow::id).toList();
+        var original = repo.findChunkEmbeddingsByChunkIds(ids);
+        assertEquals(2, original.size());
+
+        calls.set(0);
+        kb.rebuild();
+        assertEquals(1, calls.get());
+        assertEquals(original, repo.findChunkEmbeddingsByChunkIds(ids));
+
+        repo.upsertChunkEmbedding(ids.get(1), "fixture", "[0,0]", 2);
+        calls.set(0);
+        kb.rebuild();
+        assertEquals(2, calls.get());
+        assertEquals("[1.0,2.0]",
+            repo.findChunkEmbeddingByChunkId(ids.get(1)).orElseThrow().vectorJson());
+
+        response.set(new EmbeddingVector("fixture", new float[]{3, 4, 5}));
+        calls.set(0);
+        kb.rebuild();
+        assertEquals(2, calls.get());
+        assertTrue(repo.findChunkEmbeddingsByChunkIds(ids).stream().allMatch(row -> row.vectorDim() == 3));
+
+        response.set(new EmbeddingVector("fixture-v2", new float[]{3, 4, 5}));
+        calls.set(0);
+        kb.rebuild();
+        assertEquals(2, calls.get());
+        assertTrue(repo.findChunkEmbeddingsByChunkIds(ids).stream()
+            .allMatch(row -> row.embeddingModel().equals("fixture-v2")));
+
+        calls.set(0);
+        kb.rebuild(true);
+        assertEquals(2, calls.get());
       }
     }
   }

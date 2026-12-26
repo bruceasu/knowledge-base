@@ -14,6 +14,7 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import me.asu.kb.adapter.ToolProcess;
 import me.asu.kb.core.knowledge.EvidenceType;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -245,13 +246,13 @@ class RipgrepCodeSearchAdapterTest {
   }
 
   private static final class FakeLauncher implements RipgrepProcessLauncher {
-    private final RipgrepRunningProcess process;
+    private final ToolProcess process;
     private final IOException startupFailure;
     private int startCount;
     private List<String> arguments = List.of();
     private Path workingDirectory;
 
-    private FakeLauncher(RipgrepRunningProcess process) {
+    private FakeLauncher(ToolProcess process) {
       this.process = process;
       this.startupFailure = null;
     }
@@ -262,7 +263,7 @@ class RipgrepCodeSearchAdapterTest {
     }
 
     @Override
-    public RipgrepRunningProcess start(List<String> arguments, Path workingDirectory) throws IOException {
+    public ToolProcess start(List<String> arguments, Path workingDirectory) throws IOException {
       startCount++;
       this.arguments = List.copyOf(arguments);
       this.workingDirectory = workingDirectory;
@@ -273,7 +274,7 @@ class RipgrepCodeSearchAdapterTest {
     }
   }
 
-  private static final class FakeProcess implements RipgrepRunningProcess {
+  private static final class FakeProcess implements ToolProcess {
     private final InputStream output;
     private final int exitCode;
     private final boolean finishes;

@@ -85,7 +85,7 @@ final class IngestionRequestValidator {
       }
       outcomes.add(outcome);
     }
-    return new ValidatedIngestionRequest(workspaceId, workspaceRoot, maxObjects, outcomes);
+    return new ValidatedIngestionRequest(workspaceId, outcomes);
   }
 
   private IngestionUnitValidation validateUnit(
@@ -127,8 +127,7 @@ final class IngestionRequestValidator {
     int objectCount = 1 + snapshot.chunks().size();
     requireUnitBudgets(objectCount, 3 + snapshot.chunks().size() * 3);
     String hash = snapshot.article().currentRevision().contentHash();
-    return accept(unit, hash, "legacy-document-snapshot", "1", objectCount,
-        3 + snapshot.chunks().size() * 3);
+    return accept(unit, hash, "legacy-document-snapshot", "1", objectCount);
   }
 
   private IngestionUnitValidation validateSymbols(
@@ -153,7 +152,7 @@ final class IngestionRequestValidator {
     int provenanceCount = 3 + selected.size() * 6;
     requireUnitBudgets(objectCount, provenanceCount);
     return accept(unit, inputHash, unit.extraction().result().profile().profileId(), version,
-        objectCount, provenanceCount);
+        objectCount);
   }
 
   private IngestionUnitValidation validateGit(
@@ -189,20 +188,19 @@ final class IngestionRequestValidator {
     }
     int provenanceCount = 6 + commit.changes().size() * 10;
     requireUnitBudgets(1, provenanceCount);
-    return accept(unit, commit.objectId(), unit.profile().profileId(), version, 1, provenanceCount);
+    return accept(unit, commit.objectId(), unit.profile().profileId(), version, 1);
   }
 
   private static IngestionUnitValidation accept(
       IngestionSourceUnit unit, String hash, String profileId, String profileVersion,
-      int objectCount, int provenanceCount) {
-    return IngestionUnitValidation.accepted(unit,
-        new ValidatedIngestionUnit(unit, hash, profileId, profileVersion,
-            objectCount, provenanceCount));
+      int objectCount) {
+    return IngestionUnitValidation.accepted(
+        new ValidatedIngestionUnit(unit, hash, profileId, profileVersion, objectCount));
   }
 
   private static IngestionUnitValidation reject(
       IngestionSourceUnit unit, IngestionStatus status, IngestionDiagnosticCode code, String detail) {
-    return IngestionUnitValidation.rejected(unit,
+    return IngestionUnitValidation.rejected(
         new IngestionUnitReport(unit.stableSourceId(), unit.category(), status, 0, 0,
             Optional.empty(), Optional.empty(), Optional.empty(),
             List.of(new IngestionDiagnostic(code, detail))));

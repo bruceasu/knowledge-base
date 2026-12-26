@@ -11,7 +11,7 @@ final class TieredCandidateRanker {
     if (limit <= 0) {
       throw new IllegalArgumentException("limit must be positive");
     }
-    List<Ranked> ranked = new ArrayList<>(candidates.size());
+    List<RetrievalItem> ranked = new ArrayList<>(candidates.size());
     for (FusedCandidate candidate : candidates) {
       String fallback = stableFallback(candidate);
       RetrievalCandidate representative = candidate.preferred();
@@ -24,7 +24,7 @@ final class TieredCandidateRanker {
               ranking.sourceRank(),
               fallback,
               summary(representative.freshness(), ranking.matchCategory(), candidate));
-      RetrievalItem item =
+      ranked.add(
           new RetrievalItem(
               representative.objectId(),
               representative.objectType(),
@@ -36,19 +36,17 @@ final class TieredCandidateRanker {
               candidate.contributingSources(),
               candidate.evidence(),
               explanation,
-              candidate.virtualProjectId());
-      ranked.add(
-          new Ranked(item, ranking.sourceRank(), fallback, candidate.virtualProjectId().isPresent()));
+              candidate.virtualProjectId()));
     }
     ranked.sort(
-        Comparator.comparing((Ranked value) -> !value.projectCandidate())
+        Comparator.comparing((RetrievalItem item) -> item.virtualProjectId().isEmpty())
             .thenComparingInt(
-                (Ranked value) -> freshnessOrder(value.item().rankExplanation().freshness()))
-            .thenComparingInt(value -> value.item().rankExplanation().matchCategory().ordinal())
-            .thenComparing(value -> !value.item().rankExplanation().provenanceComplete())
-            .thenComparingInt(Ranked::sourceRank)
-            .thenComparing(Ranked::fallback));
-    return ranked.stream().limit(limit).map(Ranked::item).toList();
+                item -> freshnessOrder(item.rankExplanation().freshness()))
+            .thenComparingInt(item -> item.rankExplanation().matchCategory().ordinal())
+            .thenComparing(item -> !item.rankExplanation().provenanceComplete())
+            .thenComparingInt(item -> item.rankExplanation().sourceInternalRank())
+            .thenComparing(item -> item.rankExplanation().stableFallbackKey()));
+    return ranked.stream().limit(limit).toList();
   }
 
   private static int freshnessOrder(RetrievalFreshness freshness) {
@@ -99,6 +97,4 @@ final class TieredCandidateRanker {
         + candidate.contributingSources().stream().map(Enum::name).sorted().toList();
   }
 
-  private record Ranked(
-      RetrievalItem item, int sourceRank, String fallback, boolean projectCandidate) {}
 }

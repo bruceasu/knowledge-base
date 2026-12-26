@@ -3,6 +3,8 @@ package me.asu.kb.context;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import me.asu.kb.context.ContextCandidateOrganizer.ContextCandidateOrganization;
+import me.asu.kb.context.ContextCandidateOrganizer.SelectedContextCandidate;
 
 /** Packs prioritized candidates into the request budget without generated content. */
 final class ContextBudgetPacker {

@@ -156,7 +156,7 @@ public final class SingleWorkspaceHttpApp implements AutoCloseable {
     addDocumentRoute("/api/roots/remove", SingleWorkspaceDocumentApplication.Operation.REMOVE_ROOT, "POST");
     addDocumentRoute("/api/documents", SingleWorkspaceDocumentApplication.Operation.LIST_DOCUMENTS, "GET");
     addDocumentRoute("/api/documents", SingleWorkspaceDocumentApplication.Operation.CREATE_DOCUMENT, "POST");
-    addDocumentRoute("/api/documents/{id}", SingleWorkspaceDocumentApplication.Operation.GET_DOCUMENT, "GET");
+    server.addRoute("/api/documents/{id}", guarded(this::getDocument), "GET");
     addDocumentRoute("/api/documents/{id}", SingleWorkspaceDocumentApplication.Operation.UPDATE_DOCUMENT, "PATCH");
     addDocumentRoute("/api/documents/{id}", SingleWorkspaceDocumentApplication.Operation.DELETE_DOCUMENT, "DELETE");
     addDocumentRoute("/api/documents/{id}/revisions", SingleWorkspaceDocumentApplication.Operation.DOCUMENT_REVISIONS, "GET");
@@ -230,6 +230,23 @@ public final class SingleWorkspaceHttpApp implements AutoCloseable {
         path,
         guarded((request, response) -> document(request, response, operation)),
         method);
+  }
+
+  private int getDocument(Request request, Response response) throws IOException {
+    Object id = request.getDataMap().getOrDefault("id", request.getParameter("id"));
+    return invoke(response, () -> application.documents().getDocument(documentId(id)));
+  }
+
+  private static long documentId(Object value) {
+    if (value instanceof Number number) return number.longValue();
+    if (value == null || value.toString().isBlank()) {
+      throw new IllegalArgumentException("id is required");
+    }
+    try {
+      return Long.parseLong(value.toString());
+    } catch (NumberFormatException invalid) {
+      throw new IllegalArgumentException("id must be an integer", invalid);
+    }
   }
 
   private void addVirtualProjectRoute(

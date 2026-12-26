@@ -32,7 +32,7 @@
 
 ### 2. WebUI 收到回答後只追加來源，下一輪也可能失去上下文
 
-`askCurrent()` 取得答案後重新載入 Session，`renderThread()` 只將本次來源加入對話串。後端 `ask()` 讀取已保存的摘要和最近八則訊息，但這次問答流程沒有追加問題和答案。檢索亦早於讀取歷史，所以單靠「咁試用期呢？」很難定位上輪談及的年假制度。[前端提問](../webui/app.js#L583) · [對話渲染](../webui/app.js#L420) · [後端問答](../src/main/java/me/asu/kb/service/KnowledgeBase.java#L738)
+`askCurrent()` 取得答案後重新載入 Session，`renderThread()` 只將本次來源加入對話串。後端 `ask()` 讀取已保存的摘要和最近八則訊息，但這次問答流程沒有追加問題和答案。檢索亦早於讀取歷史，所以單靠「咁試用期呢？」很難定位上輪談及的年假制度。[前端提問](../src/main/resources/webui/app.js#L583) · [對話渲染](../src/main/resources/webui/app.js#L420) · [後端問答](../src/main/java/me/asu/kb/service/KnowledgeBase.java#L738)
 
 **修復與驗收**　為每輪問答指定一個負責保存的入口，連同來源一起保存，重試後仍只出現一次。驗證首次畫面、切換會話、重新整理及服務重啟均可看到問題與答案。讓檢索先取得足夠的同一會話上下文，再驗證省略主語的追問和不同會話之間的隔離。
 
@@ -44,7 +44,7 @@
 
 ### 4. 管理頁的「清理」會移走原始文件
 
-兩次確認只提及清理關聯資料。後端 `PURGE` 會逐份呼叫刪除流程，把所管文件的原檔和歷史移至回收站。保留期為 30 天，期滿後可由維護操作永久清除。只想暫停檢索時應選「解除關聯」。[確認文字](../webui/manage.js#L254) · [根目錄清理](../src/main/java/me/asu/kb/service/KnowledgeBase.java#L806) · [回收站](../src/main/java/me/asu/kb/service/TrashFileStore.java#L20)
+兩次確認只提及清理關聯資料。後端 `PURGE` 會逐份呼叫刪除流程，把所管文件的原檔和歷史移至回收站。保留期為 30 天，期滿後可由維護操作永久清除。只想暫停檢索時應選「解除關聯」。[確認文字](../src/main/resources/webui/manage.js#L254) · [根目錄清理](../src/main/java/me/asu/kb/service/KnowledgeBase.java#L806) · [回收站](../src/main/java/me/asu/kb/service/TrashFileStore.java#L20)
 
 **修復與驗收**　確認畫面須列出受影響路徑、文件數、原檔去向及可復原期限。用臨時資料驗證取消、解除關聯、清理、部分失敗重試及還原，逐一核對檔案和搜尋可見性。
 

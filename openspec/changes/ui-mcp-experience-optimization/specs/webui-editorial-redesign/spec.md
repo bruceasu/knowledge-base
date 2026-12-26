@@ -44,7 +44,7 @@
 
 ### Requirement: WebUI preserves offline accessibility and bundled asset integrity
 
-新增体验 SHALL 继续使用本地静态资源，不依赖 CDN、远程字体或新的前端运行时。所有可交互控件 SHALL 保留可见焦点、可访问名称和窄屏可操作布局；`webui/` 与 `src/main/resources/webui/` 的同名资源 SHALL 保持一致。
+新增体验 SHALL 继续使用本地静态资源，不依赖 CDN、远程字体或新的前端运行时。所有可交互控件 SHALL 保留可见焦点、可访问名称和窄屏可操作布局。WebUI 静态资源 SHALL 统一从 `src/main/resources/webui/` 打包。
 
 #### Scenario: User operates the UI with keyboard or narrow viewport
 

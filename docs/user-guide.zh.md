@@ -376,6 +376,8 @@ curl -X POST http://127.0.0.1:8080/api/index/rebuild \
 
 SQLite 是业务状态权威，Lucene 可重建。维护清理使用 `POST /api/maintenance/cleanup`；根目录移除默认用 detach，purge 必须明确确认。
 
+索引重建会保留当前区块中与本次模型及维度相符的有效向量，并补齐其余向量。如果供应商更换了同名模型，或需要重新生成所有有资格的向量，请在重建请求中发送 `{"refreshEmbeddings":true}`。个人资料仍须明确启用向量功能。
+
 ## 10. 备份、恢复、升级与回滚
 
 ### 备份

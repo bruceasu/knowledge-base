@@ -37,7 +37,6 @@ import me.asu.kb.search.SearchHit;
 import me.asu.kb.tag.TagService;
 import me.asu.kb.session.SessionService;
 import me.asu.kb.summary.LlmSummaryService;
-import me.asu.kb.summary.SummaryService;
 
 public final class KnowledgeBase implements AutoCloseable {
 
@@ -52,7 +51,7 @@ public final class KnowledgeBase implements AutoCloseable {
   private final HtmlMetadataExtractor htmlMetadataExtractor = new HtmlMetadataExtractor();
   private final LlmMetadataService llmMetadataService;
   private final TagService tagService = new TagService();
-  private final SummaryService summaryService;
+  private final LlmSummaryService summaryService;
   private final LlmClient llmClient;
   private final EmbeddingClient embeddingClient;
   private final double minimumCosine;
@@ -121,7 +120,7 @@ public final class KnowledgeBase implements AutoCloseable {
       synchronized (this) {
         if (Thread.currentThread().isInterrupted() || !personalCatalog.isCurrent(documentId)) return;
         if (repository.currentChunk(documentId, row.id()).isEmpty()) return;
-        repository.upsertChunkEmbedding(row.id(), vector.model(), toJson(vector.values()), vector.values().length);
+        storeEmbedding(row.id(), vector);
       }
     }
   }
@@ -653,19 +652,10 @@ public final class KnowledgeBase implements AutoCloseable {
     repository.activateRoot(normalizedRoot.toString());
     Set<String> seen = new HashSet<>();
 
-    for (Path path : scan(normalizedRoot)) {
-      String normalizedPath = path.toAbsolutePath().normalize().toString();
-      seen.add(normalizedPath);
-      String hash = sha256(path);
-      var existing = repository.findDocumentByPath(normalizedPath);
-      if (existing.isPresent() && existing.get().hash().equals(hash)) {
-        continue;
-      }
-      byte[] bytes = Files.readAllBytes(path);
-      String preparedHash = sha256(bytes);
-      String text = decode(bytes);
-      ingestFile(normalizedRoot.toString(), path, text, preparedHash, null,
-          nextRevision(existing.orElse(null), preparedHash, text));
+    for (Path source : scan(normalizedRoot)) {
+      Path path = source.toAbsolutePath().normalize();
+      seen.add(path.toString());
+      syncFile(normalizedRoot, path);
     }
 
     for (KnowledgeRepository.DocumentRow document : repository.findDocumentsByRoot(normalizedRoot.toString())) {
@@ -674,6 +664,18 @@ public final class KnowledgeBase implements AutoCloseable {
         projectBusinessBatch(List.of(document.path()));
       }
     }
+  }
+
+  private void syncFile(Path root, Path path) throws Exception {
+    var existing = repository.findDocumentByPath(path.toString());
+    if (existing.isPresent() && existing.get().hash().equals(sha256(path))) {
+      return;
+    }
+    byte[] bytes = Files.readAllBytes(path);
+    String hash = sha256(bytes);
+    String text = decode(bytes);
+    ingestFile(root.toString(), path, text, hash, null,
+        nextRevision(existing.orElse(null), hash, text));
   }
 
   public void ingest(Path file) throws Exception {
@@ -857,7 +859,7 @@ public final class KnowledgeBase implements AutoCloseable {
   }
 
   public AskResponse ask(Long sessionId, String question, int topK, Path scope) throws Exception {
-    String rewrite = topK > 0 ? rewriteQuestion(question) : null;
+    String rewrite = topK > 0 ? rewriteQuestion(question, scope) : null;
     var prepared = prepareAsk(sessionId, question, rewrite, topK, scope);
     var sources = prepared.sources();
     String prompt = prepared.prompt();
@@ -879,6 +881,10 @@ public final class KnowledgeBase implements AutoCloseable {
   }
 
   public void rebuild() throws Exception {
+    rebuild(false);
+  }
+
+  public void rebuild(boolean refreshEmbeddings) throws Exception {
     try {
       index.clear();
       List<KnowledgeRepository.DocumentRow> documents = repository.findAllDocuments();
@@ -891,6 +897,7 @@ public final class KnowledgeBase implements AutoCloseable {
           eligiblePrivate.add(((Number) candidate.get("document_id")).longValue());
         }
       }
+      EmbeddingVector sample = null;
       for (KnowledgeRepository.ChunkRow chunkRow : repository.findAllChunks()) {
         KnowledgeRepository.DocumentRow document = documentsById.get(chunkRow.documentId());
         if (document == null) {
@@ -906,7 +913,7 @@ public final class KnowledgeBase implements AutoCloseable {
               }
             });
         if (!managedPersonal(Path.of(document.path())) || eligiblePrivate.contains(document.id())) {
-          maybeStoreEmbedding(chunkRow.id(), chunkRow.content());
+          sample = rebuildEmbedding(chunkRow, sample, refreshEmbeddings);
         }
         index.addChunk(document, chunkRow, metadata);
       }
@@ -919,6 +926,30 @@ public final class KnowledgeBase implements AutoCloseable {
       index.discardUncommittedChanges();
       throw error;
     }
+  }
+
+  private EmbeddingVector rebuildEmbedding(
+      KnowledgeRepository.ChunkRow chunk, EmbeddingVector sample, boolean refresh) {
+    if (!embeddingClient.enabled()) return sample;
+    if (refresh) {
+      maybeStoreEmbedding(chunk.id(), chunk.content());
+      return sample;
+    }
+    try {
+      // The first successful eligible chunk confirms the live model and dimension.
+      EmbeddingVector generated = null;
+      if (sample == null) {
+        generated = embeddingClient.embed(chunk.content());
+        sample = generated;
+      }
+      if (!repository.hasUsableChunkEmbedding(chunk.id(), sample)) {
+        if (generated == null) generated = embeddingClient.embed(chunk.content());
+        storeEmbedding(chunk.id(), generated);
+      }
+    } catch (RuntimeException | SQLException error) {
+      // Vector availability does not prevent the lexical index from being rebuilt.
+    }
+    return sample;
   }
 
   public List<KnowledgeRepository.RootRow> roots() throws SQLException {
@@ -1342,12 +1373,15 @@ public final class KnowledgeBase implements AutoCloseable {
       return;
     }
     try {
-      var vector = embeddingClient.embed(content);
-      repository.upsertChunkEmbedding(
-          chunkId, vector.model(), toJson(vector.values()), vector.values().length);
+      storeEmbedding(chunkId, embeddingClient.embed(content));
     } catch (RuntimeException | SQLException e) {
       // Keep Lucene available even when the semantic layer is unavailable.
     }
+  }
+
+  private void storeEmbedding(long chunkId, EmbeddingVector vector) throws SQLException {
+    float[] values = vector.values();
+    repository.upsertChunkEmbedding(chunkId, vector.model(), toJson(values), values.length);
   }
 
   private String toJson(float[] values) {
@@ -1384,10 +1418,13 @@ public final class KnowledgeBase implements AutoCloseable {
     }
   }
 
-  private String rewriteQuestion(String question) {
+  private String rewriteQuestion(String question, Path scope) throws SQLException {
     if (llmClient instanceof DisabledLlmClient || llmClient instanceof EchoLlmClient
         || question.length() > 1000 || question.length() < 4
         || question.matches("[\\p{Alnum}_.:/\\\\-]+")) return null;
+    if (readSql(() -> repository.askDocuments(workspaceDir.resolve(".kb/personal"), scope)).isEmpty()) {
+      return null;
+    }
     try {
       String raw = llmClient.generate("""
           Rewrite the question into one short knowledge-base search query. Do not answer it.

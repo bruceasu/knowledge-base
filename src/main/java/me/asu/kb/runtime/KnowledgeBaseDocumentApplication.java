@@ -30,6 +30,14 @@ public final class KnowledgeBaseDocumentApplication
   @Override public PersonalKnowledgeApplication personal() { return knowledgeBase.personalApplication(); }
 
   @Override
+  public KnowledgeBase.DocumentView getDocument(long id) throws Exception {
+    synchronized (knowledgeBase) {
+      ensureOpen();
+      return knowledgeBase.document(id);
+    }
+  }
+
+  @Override
   public Object execute(Operation operation, Map<String, Object> arguments) throws Exception {
     // ask() snapshots inputs and rechecks revisions under its own lock. Waiting on a
     // remote model must not block another actor from correcting a note.
@@ -40,13 +48,12 @@ public final class KnowledgeBaseDocumentApplication
   private Object dispatch(Operation operation, Map<String, Object> arguments) throws Exception {
     Objects.requireNonNull(operation, "operation");
     Map<String, Object> values = arguments == null ? Map.of() : arguments;
-    if (closed.get()) {
-      throw new IllegalStateException("document application is closed");
-    }
+    ensureOpen();
     return switch (operation) {
       case INGEST_FILE -> complete("ingest-file", () -> knowledgeBase.ingest(confinedPath(values, "path")));
       case INGEST_DIRECTORY -> complete("ingest-directory", () -> knowledgeBase.sync(confinedPath(values, "path", "root")));
-      case REBUILD_INDEX -> complete("rebuild", knowledgeBase::rebuild);
+      case REBUILD_INDEX -> complete("rebuild",
+          () -> knowledgeBase.rebuild(bool(values, "refreshEmbeddings", false)));
       case LIST_ROOTS -> Map.of("ok", true, "operation", "root-list", "roots", knowledgeBase.roots());
       case REMOVE_ROOT -> removeRoot(values);
       case LIST_DOCUMENTS -> knowledgeBase.documents(integer(values, "limit", 50), integer(values, "offset", 0), text(values, "query", null));
@@ -74,6 +81,12 @@ public final class KnowledgeBaseDocumentApplication
       case CLEANUP -> knowledgeBase.cleanupRetention(Instant.now());
       case RECENT_EVENTS -> Map.of("ok", true, "operation", "events", "events", knowledgeBase.recentEvents(integer(values, "limit", 100)));
     };
+  }
+
+  private void ensureOpen() {
+    if (closed.get()) {
+      throw new IllegalStateException("document application is closed");
+    }
   }
 
   private Object updateDocument(Map<String, Object> values) throws Exception {

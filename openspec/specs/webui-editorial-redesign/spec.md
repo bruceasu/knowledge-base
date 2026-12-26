@@ -78,4 +78,4 @@ TBD - created by archiving change webui-editorial-redesign. Update Purpose after
 #### Scenario: 检查 WebUI 打包资源
 
 - **WHEN** 运行 WebUI 资源契约测试
-- **THEN** `webui/` 和 `src/main/resources/webui/` 中所有文件的相对路径和字节内容均相同，包括子目录和个人页资源
+- **THEN** Maven 从唯一源码目录 `src/main/resources/webui/` 打包文件，运行时可从 classpath 加载使用页、管理页、个人页及其样式与脚本

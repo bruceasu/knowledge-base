@@ -8,6 +8,10 @@ public interface SingleWorkspaceDocumentApplication extends AutoCloseable {
   default PersonalKnowledgeApplication personal() { throw new PersonalKnowledgeApplication.Failure(503, "UNAVAILABLE"); }
   Object execute(Operation operation, Map<String, Object> arguments) throws Exception;
 
+  default Object getDocument(long id) throws Exception {
+    return execute(Operation.GET_DOCUMENT, Map.of("id", id));
+  }
+
   enum Operation {
     INGEST_FILE,
     INGEST_DIRECTORY,

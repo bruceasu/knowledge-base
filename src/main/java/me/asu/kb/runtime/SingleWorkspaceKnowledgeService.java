@@ -8,7 +8,6 @@ import java.util.Objects;
 import java.util.concurrent.atomic.AtomicReference;
 import me.asu.kb.adapter.codesearch.RipgrepCodeSearchAdapter;
 import me.asu.kb.adapter.gitevidence.GitEvidenceSettings;
-import me.asu.kb.adapter.gitevidence.LocalGitKnowledgeAdapter;
 import me.asu.kb.adapter.gitevidence.GitRepositoryLocator;
 import me.asu.kb.adapter.symbol.CtagsSymbolExtractor;
 import me.asu.kb.agent.AgentOutputSanitizer;
@@ -45,7 +44,6 @@ public final class SingleWorkspaceKnowledgeService
   private final KnowledgeAgentFacade agentFacade;
   private final ServiceOperationCoordinator operationCoordinator;
   @SuppressWarnings("unused")
-  private final LocalGitKnowledgeAdapter gitAdapter;
   private final AtomicReference<ServiceLifecycleState> lifecycle =
       new AtomicReference<>(ServiceLifecycleState.STARTING);
 
@@ -61,7 +59,6 @@ public final class SingleWorkspaceKnowledgeService
       KnowledgeRelationTracer relationTracer,
       ContextBuilder contextBuilder,
       KnowledgeAgentFacade agentFacade,
-      LocalGitKnowledgeAdapter gitAdapter,
       ServiceOperationCoordinator operationCoordinator) {
     this.documentModule = documentModule;
     this.virtualProjects = virtualProjects;
@@ -74,7 +71,6 @@ public final class SingleWorkspaceKnowledgeService
     this.relationTracer = relationTracer;
     this.contextBuilder = contextBuilder;
     this.agentFacade = agentFacade;
-    this.gitAdapter = gitAdapter;
     this.operationCoordinator = operationCoordinator;
     lifecycle.set(ServiceLifecycleState.READY);
   }
@@ -134,7 +130,6 @@ public final class SingleWorkspaceKnowledgeService
               "/index/virtual-projects/**/write.lock",
               "/document/index/lucene/write.lock"));
       var symbolExtractor = new CtagsSymbolExtractor(config.workspaceRoots(), tools.ctags());
-      var gitAdapter = new LocalGitKnowledgeAdapter(config.workspaceRoots(), tools.git());
       retrieval =
           RetrievalRuntimeFactory.open(
               SingleWorkspaceServiceConfig.INTERNAL_WORKSPACE_ID,
@@ -178,7 +173,6 @@ public final class SingleWorkspaceKnowledgeService
           tracer,
           context,
           facade,
-          gitAdapter,
           operations);
     } catch (Exception failure) {
       closeAfterFailure(

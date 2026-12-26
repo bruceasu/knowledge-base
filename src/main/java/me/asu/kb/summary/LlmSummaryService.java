@@ -4,7 +4,7 @@ import java.util.Locale;
 import me.asu.kb.ingest.Chunk;
 import me.asu.kb.llm.LlmClient;
 
-public final class LlmSummaryService implements SummaryService {
+public final class LlmSummaryService {
 
   private final LlmClient llmClient;
 
@@ -12,7 +12,6 @@ public final class LlmSummaryService implements SummaryService {
     this.llmClient = llmClient;
   }
 
-  @Override
   public String summarizeDocument(String title, String content) {
     try {
       String prompt = buildDocumentPrompt(title, content);
@@ -22,7 +21,6 @@ public final class LlmSummaryService implements SummaryService {
     }
   }
 
-  @Override
   public String summarizeChunk(Chunk chunk) {
     if (chunk == null) {
       return "";

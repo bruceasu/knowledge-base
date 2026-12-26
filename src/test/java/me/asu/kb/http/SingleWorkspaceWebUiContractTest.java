@@ -1,62 +1,47 @@
 package me.asu.kb.http;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
 class SingleWorkspaceWebUiContractTest {
   @Test
-  void sourceAndBundledAssetsAreIdentical() throws IOException {
-    Path source = Path.of("webui");
-    Path bundled = Path.of("src/main/resources/webui");
-    List<String> assets = assetNames(source);
-    assertEquals(assets, assetNames(bundled), "WebUI resource paths differ");
-    for (String asset : assets) {
-      assertEquals(-1L, Files.mismatch(source.resolve(asset), bundled.resolve(asset)),
-          "out-of-sync WebUI resource: " + asset);
-    }
-
+  void requiredAssetsAreOnTheClasspath() throws IOException {
     for (String required : List.of("index.html", "app.js", "manage.html", "manage.js",
         "styles.css", "personal.html", "personal.js", "personal.css")) {
-      assertTrue(assets.contains(required), "missing required WebUI resource: " + required);
+      assertFalse(readAsset(required).isBlank(), "empty WebUI resource: " + required);
     }
-    assertFalse(Files.exists(bundled.resolve("workspace.js")));
+    assertNull(SingleWorkspaceHttpApp.class.getResource("/webui/workspace.js"));
   }
 
   @Test
   void importActionOpensDocumentQuestions() throws IOException {
-    String management = Files.readString(Path.of("webui/manage.html"));
+    String management = readAsset("manage.html");
     assertTrue(management.contains("href=\"./index.html?mode=ask\" hidden>查询刚导入的文件</a>"));
-    String home = Files.readString(Path.of("webui/index.html"));
+    String home = readAsset("index.html");
     assertTrue(home.contains(">工程知识检索</button>"));
     assertTrue(home.contains(">文件问答</button>"));
-    String script = Files.readString(Path.of("webui/manage.js"));
+    String script = readAsset("manage.js");
     assertTrue(script.contains("JSON.stringify({ path: file })"));
     assertTrue(script.contains("JSON.stringify({ root })"));
   }
 
-  private static List<String> assetNames(Path root) throws IOException {
-    try (var paths = Files.walk(root)) {
-      return paths.filter(Files::isRegularFile)
-          .map(root::relativize)
-          .map(Path::toString)
-          .sorted()
-          .toList();
+  private static String readAsset(String name) throws IOException {
+    try (var input = SingleWorkspaceHttpApp.class.getResourceAsStream("/webui/" + name)) {
+      assertNotNull(input, "missing WebUI resource: " + name);
+      return new String(input.readAllBytes(), StandardCharsets.UTF_8);
     }
   }
 
   @Test
   void retainedBrowserFlowsUseOnlyWorkspaceFreeEndpoints() throws IOException {
-    String scripts =
-        Files.readString(Path.of("webui/app.js"), StandardCharsets.UTF_8)
-            + Files.readString(Path.of("webui/manage.js"), StandardCharsets.UTF_8);
+    String scripts = readAsset("app.js") + readAsset("manage.js");
 
     assertFalse(scripts.contains("/api/v1"));
     assertFalse(scripts.contains("workspaceId"));

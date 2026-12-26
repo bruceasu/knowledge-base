@@ -75,7 +75,9 @@ The Module SHALL request bounded work from each source and distinguish an empty 
 - **WHEN** Lucene retrieval fails but structural Store retrieval succeeds for a query
 - **THEN** the Module returns the structural results with an incomplete/source-failure diagnostic for Lucene
 
-#### Scenario: Attach recent Git evidence to a matched source path
+The single-workspace HTTP service currently starts with live Git evidence enrichment disabled. Git repository discovery for virtual projects is independent of this setting.
+
+#### Scenario: Attach recent Git evidence to a matched source path when enrichment is configured
 
 - **WHEN** a result item has a source path with matching bounded Git evidence
 - **THEN** the item includes the Git provenance as enrichment without using commit subject text to infer an engineering relation or outrank an otherwise unrelated result

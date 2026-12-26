@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import me.asu.kb.context.ContextCandidateResolver.ContextCandidateResolution;
 import me.asu.kb.core.knowledge.Evidence;
 import me.asu.kb.core.knowledge.ObjectType;
 import me.asu.kb.core.knowledge.SourceRef;
@@ -239,6 +240,41 @@ final class ContextCandidateOrganizer {
 
     private List<ContextCandidate> members() {
       return members;
+    }
+  }
+
+  /** Deterministically deduplicated and prioritized candidates before budget packing. */
+  record ContextCandidateOrganization(
+      Optional<ContextRequest> request,
+      List<SelectedContextCandidate> candidates,
+      List<ContextDiagnostic> diagnostics,
+      List<OmissionRecord> omissions,
+      boolean complete) {
+
+    ContextCandidateOrganization {
+      request = Objects.requireNonNull(request, "request");
+      candidates = List.copyOf(Objects.requireNonNull(candidates, "candidates"));
+      diagnostics = List.copyOf(Objects.requireNonNull(diagnostics, "diagnostics"));
+      omissions = List.copyOf(Objects.requireNonNull(omissions, "omissions"));
+      if (!candidates.isEmpty() && request.isEmpty()) {
+        throw new IllegalArgumentException("organized candidates require a validated request");
+      }
+      if (complete && !diagnostics.isEmpty()) {
+        throw new IllegalArgumentException("a complete organization cannot contain diagnostics");
+      }
+    }
+  }
+
+  /** Deduplicated candidate with aggregated provenance and a fixed selection reason. */
+  record SelectedContextCandidate(
+      ContextCandidate candidate,
+      ContextSelectionReason selectionReason,
+      ContextProvenance provenance) {
+
+    SelectedContextCandidate {
+      candidate = Objects.requireNonNull(candidate, "candidate");
+      selectionReason = Objects.requireNonNull(selectionReason, "selectionReason");
+      provenance = Objects.requireNonNull(provenance, "provenance");
     }
   }
 }

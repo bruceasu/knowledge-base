@@ -5,12 +5,10 @@ import java.util.Optional;
 
 /** Ordered validation outcome for one requested source unit. */
 record IngestionUnitValidation(
-    IngestionSourceUnit sourceUnit,
     Optional<ValidatedIngestionUnit> accepted,
     Optional<IngestionUnitReport> rejected) {
 
   IngestionUnitValidation {
-    sourceUnit = Objects.requireNonNull(sourceUnit, "sourceUnit");
     accepted = Objects.requireNonNull(accepted, "accepted");
     rejected = Objects.requireNonNull(rejected, "rejected");
     if (accepted.isPresent() == rejected.isPresent()) {
@@ -18,13 +16,11 @@ record IngestionUnitValidation(
     }
   }
 
-  static IngestionUnitValidation accepted(
-      IngestionSourceUnit sourceUnit, ValidatedIngestionUnit validated) {
-    return new IngestionUnitValidation(sourceUnit, Optional.of(validated), Optional.empty());
+  static IngestionUnitValidation accepted(ValidatedIngestionUnit validated) {
+    return new IngestionUnitValidation(Optional.of(validated), Optional.empty());
   }
 
-  static IngestionUnitValidation rejected(
-      IngestionSourceUnit sourceUnit, IngestionUnitReport report) {
-    return new IngestionUnitValidation(sourceUnit, Optional.empty(), Optional.of(report));
+  static IngestionUnitValidation rejected(IngestionUnitReport report) {
+    return new IngestionUnitValidation(Optional.empty(), Optional.of(report));
   }
 }

@@ -2,7 +2,7 @@ package me.asu.kb.agent;
 
 import java.util.Objects;
 
-/** Controlled request-boundary failure safe to map to an MCP tool result. */
+/** Controlled failure that the knowledge facade can report without exposing internal details. */
 public final class AgentRequestException extends Exception {
   private final AgentToolValues.Status status;
   private final String code;

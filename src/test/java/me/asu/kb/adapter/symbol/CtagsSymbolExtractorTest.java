@@ -18,6 +18,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import me.asu.kb.adapter.ToolProcess;
 import me.asu.kb.core.knowledge.EvidenceType;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -452,7 +453,7 @@ class CtagsSymbolExtractorTest {
     }
 
     @Override
-    public CtagsRunningProcess start(List<String> arguments, Path workingDirectory) throws IOException {
+    public ToolProcess start(List<String> arguments, Path workingDirectory) throws IOException {
       startCount++;
       this.arguments.add(List.copyOf(arguments));
       workingDirectories.add(workingDirectory);
@@ -463,11 +464,11 @@ class CtagsSymbolExtractorTest {
       if (outcome instanceof IOException failure) {
         throw failure;
       }
-      return (CtagsRunningProcess) outcome;
+      return (ToolProcess) outcome;
     }
   }
 
-  private static final class FakeProcess implements CtagsRunningProcess {
+  private static final class FakeProcess implements ToolProcess {
     private final InputStream output;
     private final int exitCode;
     private final boolean finishes;

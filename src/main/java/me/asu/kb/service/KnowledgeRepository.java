@@ -1231,6 +1231,16 @@ public final class KnowledgeRepository implements Closeable {
     }
   }
 
+  boolean hasUsableChunkEmbedding(long chunkId, EmbeddingVector sample) throws SQLException {
+    var stored = findChunkEmbeddingByChunkId(chunkId).orElse(null);
+    if (stored == null || !stored.embeddingModel().equals(sample.model())) return false;
+    float[] values = sample.values();
+    // Only check whether comparison is defined. A unit denominator for the sample
+    // suffices to reject malformed, zero-norm or non-finite stored vectors.
+    return stored.vectorDim() == values.length
+        && Double.isFinite(cosine(values, 1, stored.vectorJson()));
+  }
+
   List<ChunkEmbeddingRow> findChunkEmbeddingsByChunkIds(List<Long> chunkIds) throws SQLException {
     List<ChunkEmbeddingRow> rows = new ArrayList<>();
     if (chunkIds == null || chunkIds.isEmpty()) {

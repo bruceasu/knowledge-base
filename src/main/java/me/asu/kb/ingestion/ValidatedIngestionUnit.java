@@ -6,5 +6,4 @@ record ValidatedIngestionUnit(
     String inputHash,
     String profileId,
     String profileVersion,
-    int estimatedObjectCount,
-    int provenanceEntryCount) {}
+    int estimatedObjectCount) {}

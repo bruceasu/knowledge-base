@@ -30,6 +30,7 @@ import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import me.asu.json.OKJSON;
+import me.asu.kb.adapter.ToolProcess;
 import me.asu.kb.core.knowledge.Evidence;
 import me.asu.kb.core.knowledge.EvidenceType;
 import me.asu.kb.core.knowledge.SourceRef;
@@ -54,18 +55,18 @@ public final class RipgrepCodeSearchAdapter implements ConstrainedCodeSearcher {
 
   /** Uses the documented default ripgrep executable and fixed resource ceilings. */
   public RipgrepCodeSearchAdapter(Map<String, Path> workspaceRoots) {
-    this(workspaceRoots, Settings.defaults(), new ProcessBuilderLauncher());
+    this(workspaceRoots, Settings.defaults(), (arguments, directory) -> ToolProcess.start(arguments, directory, 0L));
   }
 
   /** Uses the supplied immutable resource policy without exposing a process seam to callers. */
   public RipgrepCodeSearchAdapter(Map<String, Path> workspaceRoots, Settings settings) {
-    this(workspaceRoots, settings, new ProcessBuilderLauncher());
+    this(workspaceRoots, settings, (arguments, directory) -> ToolProcess.start(arguments, directory, 0L));
   }
 
   /** Adds exclusions supplied by the service that owns the workspace layout. */
   public RipgrepCodeSearchAdapter(
       Map<String, Path> workspaceRoots, Settings settings, List<String> excludedPathGlobs) {
-    this(workspaceRoots, settings, excludedPathGlobs, new ProcessBuilderLauncher());
+    this(workspaceRoots, settings, excludedPathGlobs, (arguments, directory) -> ToolProcess.start(arguments, directory, 0L));
   }
 
   RipgrepCodeSearchAdapter(
@@ -97,7 +98,7 @@ public final class RipgrepCodeSearchAdapter implements ConstrainedCodeSearcher {
       return failure(failure.code(), failure.getMessage());
     }
 
-    RipgrepRunningProcess process;
+    ToolProcess process;
     try {
       process = launcher.start(argumentsFor(plan), plan.workspace().root());
     } catch (IOException | SecurityException error) {
@@ -108,12 +109,12 @@ public final class RipgrepCodeSearchAdapter implements ConstrainedCodeSearcher {
       long deadlineNanos = deadlineFromNow(settings.timeout());
       RawOutput output = readOutput(process, deadlineNanos);
       if (output.truncated()) {
-        terminate(process);
+        ToolProcess.terminate(process, TERMINATION_GRACE);
         return parsedResult(plan, output, true);
       }
 
       if (!waitFor(process, remainingDuration(deadlineNanos))) {
-        terminate(process);
+        ToolProcess.terminate(process, TERMINATION_GRACE);
         return failure(CodeSearchDiagnosticCode.TIMEOUT, "ripgrep did not finish before the timeout");
       }
 
@@ -137,14 +138,14 @@ public final class RipgrepCodeSearchAdapter implements ConstrainedCodeSearcher {
       }
       return parsed;
     } catch (TimeoutException error) {
-      terminate(process);
+      ToolProcess.terminate(process, TERMINATION_GRACE);
       return failure(CodeSearchDiagnosticCode.TIMEOUT, "ripgrep output exceeded the timeout");
     } catch (InterruptedException error) {
       Thread.currentThread().interrupt();
-      terminate(process);
+      ToolProcess.terminate(process, TERMINATION_GRACE);
       return failure(CodeSearchDiagnosticCode.TIMEOUT, "ripgrep search was interrupted");
     } catch (OutputFailure error) {
-      terminate(process);
+      ToolProcess.terminate(process, TERMINATION_GRACE);
       return failure(error.code(), error.getMessage());
     }
   }
@@ -252,7 +253,7 @@ public final class RipgrepCodeSearchAdapter implements ConstrainedCodeSearcher {
     return List.copyOf(arguments);
   }
 
-  private RawOutput readOutput(RipgrepRunningProcess process, long deadlineNanos)
+  private RawOutput readOutput(ToolProcess process, long deadlineNanos)
       throws TimeoutException, InterruptedException, OutputFailure {
     ThreadFactory factory =
         runnable -> {
@@ -652,26 +653,13 @@ public final class RipgrepCodeSearchAdapter implements ConstrainedCodeSearcher {
     return remaining;
   }
 
-  private static boolean waitFor(RipgrepRunningProcess process, Duration timeout)
+  private static boolean waitFor(ToolProcess process, Duration timeout)
       throws InterruptedException {
     return process.waitFor(timeout);
   }
 
   private static Duration remainingDuration(long deadlineNanos) throws TimeoutException {
     return Duration.ofNanos(remainingNanos(deadlineNanos));
-  }
-
-  private static void terminate(RipgrepRunningProcess process) {
-    process.destroy();
-    try {
-      if (!process.waitFor(TERMINATION_GRACE)) {
-        process.destroyForcibly();
-        process.waitFor(TERMINATION_GRACE);
-      }
-    } catch (InterruptedException error) {
-      Thread.currentThread().interrupt();
-      process.destroyForcibly();
-    }
   }
 
   /** Immutable, bounded Adapter policy. Callers may not override these maxima in a request. */
@@ -790,49 +778,6 @@ public final class RipgrepCodeSearchAdapter implements ConstrainedCodeSearcher {
 
     private CodeSearchDiagnosticCode code() {
       return code;
-    }
-  }
-
-  private static final class ProcessBuilderLauncher implements RipgrepProcessLauncher {
-    @Override
-    public RipgrepRunningProcess start(List<String> arguments, Path workingDirectory) throws IOException {
-      ProcessBuilder builder = new ProcessBuilder(arguments);
-      builder.directory(workingDirectory.toFile());
-      builder.redirectError(ProcessBuilder.Redirect.DISCARD);
-      return new ProcessBackedRipgrepProcess(builder.start());
-    }
-  }
-
-  private static final class ProcessBackedRipgrepProcess implements RipgrepRunningProcess {
-    private final Process process;
-
-    private ProcessBackedRipgrepProcess(Process process) {
-      this.process = process;
-    }
-
-    @Override
-    public InputStream standardOutput() {
-      return process.getInputStream();
-    }
-
-    @Override
-    public boolean waitFor(Duration timeout) throws InterruptedException {
-      return process.waitFor(timeout.toMillis(), TimeUnit.MILLISECONDS);
-    }
-
-    @Override
-    public int exitCode() {
-      return process.exitValue();
-    }
-
-    @Override
-    public void destroy() {
-      process.destroy();
-    }
-
-    @Override
-    public void destroyForcibly() {
-      process.destroyForcibly();
     }
   }
 }

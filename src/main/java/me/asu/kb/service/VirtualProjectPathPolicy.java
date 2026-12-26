@@ -178,7 +178,7 @@ public final class VirtualProjectPathPolicy {
     }
   }
 
-  /** Stable, path-free reasons that callers can map to HTTP or MCP errors. */
+  /** Stable, path-free reasons that callers can map to HTTP errors. */
   public enum DenialReason {
     NONE,
     INVALID_PATH,

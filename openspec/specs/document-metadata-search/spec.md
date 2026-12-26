@@ -188,6 +188,15 @@ The document index MUST exclude inactive roots before applying the requested sou
 
 ### Requirement: Hybrid evidence for document questions
 
+Index rebuild SHALL reuse usable vectors for existing chunks when the active embedding model and
+dimension match. It SHALL regenerate missing, incompatible, or malformed vectors when the provider
+is available. `POST /api/index/rebuild` SHALL accept optional `refreshEmbeddings: true` to request
+generation for every eligible chunk. Personal embedding consent and lexical rebuild on provider
+failure remain in effect.
+
+Document ask SHALL skip model-assisted query rewriting when its selected scope has no eligible
+shared documents.
+
 With a configured embedding model, standard document ingestion and explicit index rebuild compute chunk vectors. Ask retrieves active chunks independently by full text and cosine similarity. Semantic candidates must match the query model and dimensions and meet the configured similarity floor. Without a model, eligible vector or available query embedding service, ask uses the existing lexical evidence. With no evidence it returns the existing insufficient-evidence answer.
 
 For a query containing adjacent Han characters and no Japanese kana, Latin letters or digits, a lexical match MUST contain at least one adjacent pair from the query in an indexed field. Semantic candidates remain independently eligible.

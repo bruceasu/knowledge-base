@@ -28,6 +28,7 @@ import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import me.asu.json.OKJSON;
+import me.asu.kb.adapter.ToolProcess;
 import me.asu.kb.core.knowledge.Evidence;
 import me.asu.kb.core.knowledge.EvidenceType;
 import me.asu.kb.core.knowledge.SourceRef;
@@ -61,7 +62,7 @@ public final class CtagsSymbolExtractor {
 
   /** Uses the supplied explicit executable and immutable resource policy. */
   public CtagsSymbolExtractor(Map<String, Path> workspaceRoots, Settings settings) {
-    this(workspaceRoots, settings, new ProcessBuilderLauncher());
+    this(workspaceRoots, settings, (arguments, directory) -> ToolProcess.start(arguments, directory, 1L));
   }
 
   CtagsSymbolExtractor(
@@ -225,7 +226,7 @@ public final class CtagsSymbolExtractor {
   private String probeOutput(
       Workspace workspace, List<String> arguments, long deadlineNanos, String probeName)
       throws AdapterFailure {
-    final CtagsRunningProcess process;
+    final ToolProcess process;
     try {
       remainingNanos(deadlineNanos);
       process = launcher.start(arguments, workspace.root());
@@ -241,13 +242,13 @@ public final class CtagsSymbolExtractor {
     try {
       RawOutput output = readOutput(process, deadlineNanos, PROFILE_OUTPUT_BYTES);
       if (output.truncated()) {
-        terminate(process);
+        ToolProcess.terminate(process, TERMINATION_GRACE);
         throw new AdapterFailure(
             SymbolExtractionDiagnosticCode.INCOMPATIBLE_PROFILE,
             "ctags " + probeName + " output exceeded the profile limit");
       }
       if (!waitFor(process, remainingDuration(deadlineNanos))) {
-        terminate(process);
+        ToolProcess.terminate(process, TERMINATION_GRACE);
         throw new AdapterFailure(
             SymbolExtractionDiagnosticCode.TIMEOUT,
             "ctags " + probeName + " probe exceeded the total timeout");
@@ -259,24 +260,24 @@ public final class CtagsSymbolExtractor {
       }
       return decodeUtf8(output.bytes());
     } catch (TimeoutException error) {
-      terminate(process);
+      ToolProcess.terminate(process, TERMINATION_GRACE);
       throw new AdapterFailure(
           SymbolExtractionDiagnosticCode.TIMEOUT,
           "ctags " + probeName + " probe output exceeded the total timeout");
     } catch (InterruptedException error) {
       Thread.currentThread().interrupt();
-      terminate(process);
+      ToolProcess.terminate(process, TERMINATION_GRACE);
       throw new AdapterFailure(
           SymbolExtractionDiagnosticCode.TIMEOUT, "ctags " + probeName + " probe was interrupted");
     } catch (AdapterFailure failure) {
-      terminate(process);
+      ToolProcess.terminate(process, TERMINATION_GRACE);
       throw failure;
     }
   }
 
   private SymbolExtractionResult runExtraction(
       ExtractionPlan plan, CtagsToolProfile profile, long deadlineNanos) {
-    final CtagsRunningProcess process;
+    final ToolProcess process;
     try {
       remainingNanos(deadlineNanos);
       process = launcher.start(argumentsFor(plan), plan.workspace().root());
@@ -296,11 +297,11 @@ public final class CtagsSymbolExtractor {
     try {
       RawOutput output = readOutput(process, deadlineNanos, settings.maxOutputBytes());
       if (output.truncated()) {
-        terminate(process);
+        ToolProcess.terminate(process, TERMINATION_GRACE);
         return parsedResult(plan, profile, output, true);
       }
       if (!waitFor(process, remainingDuration(deadlineNanos))) {
-        terminate(process);
+        ToolProcess.terminate(process, TERMINATION_GRACE);
         return failure(
             profile,
             new AdapterFailure(
@@ -315,20 +316,20 @@ public final class CtagsSymbolExtractor {
       }
       return parsedResult(plan, profile, output, false);
     } catch (TimeoutException error) {
-      terminate(process);
+      ToolProcess.terminate(process, TERMINATION_GRACE);
       return failure(
           profile,
           new AdapterFailure(
               SymbolExtractionDiagnosticCode.TIMEOUT, "ctags output exceeded the timeout"));
     } catch (InterruptedException error) {
       Thread.currentThread().interrupt();
-      terminate(process);
+      ToolProcess.terminate(process, TERMINATION_GRACE);
       return failure(
           profile,
           new AdapterFailure(
               SymbolExtractionDiagnosticCode.TIMEOUT, "ctags extraction was interrupted"));
     } catch (AdapterFailure failure) {
-      terminate(process);
+      ToolProcess.terminate(process, TERMINATION_GRACE);
       return failure(profile, failure);
     }
   }
@@ -576,7 +577,7 @@ public final class CtagsSymbolExtractor {
     }
   }
 
-  private RawOutput readOutput(CtagsRunningProcess process, long deadlineNanos, int byteLimit)
+  private RawOutput readOutput(ToolProcess process, long deadlineNanos, int byteLimit)
       throws TimeoutException, InterruptedException, AdapterFailure {
     ThreadFactory factory =
         runnable -> {
@@ -823,22 +824,9 @@ public final class CtagsSymbolExtractor {
     return Duration.ofNanos(remainingNanos(deadlineNanos));
   }
 
-  private static boolean waitFor(CtagsRunningProcess process, Duration timeout)
+  private static boolean waitFor(ToolProcess process, Duration timeout)
       throws InterruptedException {
     return process.waitFor(timeout);
-  }
-
-  private static void terminate(CtagsRunningProcess process) {
-    process.destroy();
-    try {
-      if (!process.waitFor(TERMINATION_GRACE)) {
-        process.destroyForcibly();
-        process.waitFor(TERMINATION_GRACE);
-      }
-    } catch (InterruptedException error) {
-      Thread.currentThread().interrupt();
-      process.destroyForcibly();
-    }
   }
 
   /** Immutable resource ceiling and explicit executable configuration for this Adapter. */
@@ -944,49 +932,6 @@ public final class CtagsSymbolExtractor {
   private static final class RecordFailure extends AdapterFailure {
     private RecordFailure(SymbolExtractionDiagnosticCode code, String detail) {
       super(code, detail);
-    }
-  }
-
-  private static final class ProcessBuilderLauncher implements CtagsProcessLauncher {
-    @Override
-    public CtagsRunningProcess start(List<String> arguments, Path workingDirectory) throws IOException {
-      ProcessBuilder builder = new ProcessBuilder(arguments);
-      builder.directory(workingDirectory.toFile());
-      builder.redirectError(ProcessBuilder.Redirect.DISCARD);
-      return new ProcessBackedCtagsProcess(builder.start());
-    }
-  }
-
-  private static final class ProcessBackedCtagsProcess implements CtagsRunningProcess {
-    private final Process process;
-
-    private ProcessBackedCtagsProcess(Process process) {
-      this.process = process;
-    }
-
-    @Override
-    public InputStream standardOutput() {
-      return process.getInputStream();
-    }
-
-    @Override
-    public boolean waitFor(Duration timeout) throws InterruptedException {
-      return process.waitFor(Math.max(1L, timeout.toMillis()), TimeUnit.MILLISECONDS);
-    }
-
-    @Override
-    public int exitCode() {
-      return process.exitValue();
-    }
-
-    @Override
-    public void destroy() {
-      process.destroy();
-    }
-
-    @Override
-    public void destroyForcibly() {
-      process.destroyForcibly();
     }
   }
 }
