@@ -1,5 +1,7 @@
 # 个人知识库与秘书整合方案
 
+> 历史交接计划。当前接入以 [秘书 HTTP 契约](personal-secretary-knowledge-handoff.md) 和 [个人资料部署说明](../personal-knowledge.md) 为准。
+
 日期：2026-10-29。状态：FD-001 已进行首版知识库端实现，待审查与运行联调。
 
 本文描述目标行为，不表示功能已经上线。本文不修改当前 API、数据库或稳定规格；实施时须按 OpenSpec 工作流更新相应 design、spec、tasks。跨项目 API 的唯一契约定义在 [秘书接入交接文档](personal-secretary-knowledge-handoff.md)。

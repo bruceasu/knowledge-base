@@ -1,5 +1,7 @@
 # 本机知识服务需求草案
 
+> 历史需求草案。虚拟项目现行接口见 [虚拟项目规格](../../openspec/specs/virtual-project-knowledge/spec.md)。MCP 已退役，现行产品入口见 [HTTP 规格](../../openspec/specs/engineering-knowledge-mcp-exposure/spec.md)。
+
 ## 1. 文档目的
 
 本文记录知识服务下一阶段的产品目标和已讨论需求，作为后续方案设计与开发任务的输入。本文描述目标行为，不规定具体类、数据库表或 HTTP 路由。

@@ -37,7 +37,7 @@ java -jar target/knowledge-base-1.0.0-SNAPSHOT.jar \
 
 生成可选 `openai`、`deepseek`、`codex-app-server`。开发调试可选 `echo`。聊天与向量密钥独立，受管个人资料必须额外开启向量化。模型切换、数据边界及旧配置迁移见[共用记忆指南](shared-agent-memory.zh.md)。
 
-HTTP 操作的等待上限通常为 10 秒。文件问答上限为 75 秒，可能触发摘要、元数据或向量生成的导入、创建、更新、恢复及重建操作上限为 150 秒。SDK 聊天和 Codex 单次生成等待 60 秒，SDK 向量请求设置为 5 秒。大批量导入仍可能超时，请检查保存和索引状态。外部代理的超时需按实际部署核对。
+HTTP 操作的等待上限通常为 10 秒。文件问答允许查询改写及生成回答，总上限为 135 秒。可能触发摘要、元数据或向量生成的导入、创建、更新、恢复及重建操作上限为 150 秒。SDK 聊天和 Codex 单次生成等待 60 秒，SDK 向量请求设置为 5 秒。大批量导入仍可能超时，请检查保存和索引状态。外部代理的超时需按实际部署核对。
 
 开发启动的 Bash 和 PowerShell 命令见[开发工作流](user-guide.zh.md#开发工作流)。直接调用 Maven Exec 时，在 `-Dexec.args` 中传入 `--config` 可显式选择配置文件。部署包解压后用包内 `scripts/start-jar.sh` 或 `scripts/start-jar.ps1` 启动。脚本优先使用包内 `jre/`，其次检查 `JAVA_HOME`，最后查找 `PATH`。
 

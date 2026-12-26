@@ -224,7 +224,7 @@ java -jar /opt/knowledge-base/knowledge-base-1.0.0-SNAPSHOT.jar \
 
 ### 网络与安全
 
-HTTP 没有内建认证或 TLS，也没有独立 bind-host 配置。不要直接暴露到不可信网络。远程访问应由操作方通过防火墙、受控网络或带认证/TLS 的反向代理保护。代理应保留 `/api` 和 `/webui`，不要创建 `/api/v1` 转发或注入 workspace header。
+后端只接受环回地址，`http_bind_host` 默认为 `127.0.0.1`。个人资料模式通过应用鉴权保护个人及秘书接口，远程访问使用同机 Caddy 与 Authelia，TLS 由 Caddy 终止。代理保留 `/api` 和 `/webui` 原路径。
 
 ### 停止
 

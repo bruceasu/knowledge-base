@@ -1,3 +1,5 @@
+> 歷史變更。現行要求見 [WebUI 規格](../../../specs/webui-editorial-redesign/spec.md) 和 [HTTP 入口規格](../../../specs/engineering-knowledge-mcp-exposure/spec.md)。
+
 ## Why
 
 当前 WebUI 已覆盖搜索、问答、Session、文档编辑和运维入口，但运行状态、空结果、错误恢复、来源新鲜度与虚拟项目能力没有形成一致的用户路径。MCP 已具备六个稳定的只读工具和严格协议边界，但工具描述、调用引导、错误后的行动建议和结果消费体验仍偏基础；现在统一优化可以减少用户和 AI agent 的试错成本，同时保持现有服务边界。

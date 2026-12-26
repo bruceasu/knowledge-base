@@ -203,7 +203,7 @@ SQLite/Lucene/workspace 保存在本地。若配置远程 LLM provider，则相�
 
 一次 10 分钟介绍可以按以下顺序：
 
-1. 展示 `/health`、`/ready`、`/status`，说明“活着”和“数据可用”不同。
+1. 展示 `/api/health`、`/api/ready`、`/api/status`，分别说明进程存活、服务就绪和组件状态。
 2. 在管理页导入一个小目录并执行搜索。
 3. 修改一个文件，再次 sync，展示搜索结果更新。
 4. 在 WebUI 修改 metadata，说明人工值优先并触发 reproject。

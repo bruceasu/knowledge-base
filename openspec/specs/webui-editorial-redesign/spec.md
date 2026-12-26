@@ -1,11 +1,12 @@
 # webui-editorial-redesign Specification
 
 ## Purpose
-TBD - created by archiving change webui-editorial-redesign. Update Purpose after archive.
+定义单工作区服务内建 WebUI 的页面、操作和静态资源要求。
+
 ## Requirements
 ### Requirement: 使用页提供聚焦的编辑式界面
 
-系统 SHALL 为知识库使用页提供一致的编辑式视觉层级，使当前工作区、检索/问答、结果阅读和会话管理可被清晰区分，同时保留既有的工作区选择、检索、问答、会话创建、导入与导出能力。
+系统 SHALL 为知识库使用页提供一致的视觉层级，区分检索、问答、结果阅读和会话管理，并保留会话创建、导入与导出能力。使用页和管理页 SHALL 使用服务拥有的唯一工作区，且不提供工作区选择器或传递工作区 ID。
 
 #### Scenario: 用户在桌面端完成检索
 
@@ -19,7 +20,7 @@ TBD - created by archiving change webui-editorial-redesign. Update Purpose after
 
 ### Requirement: 管理页以操作分区呈现工作区和内容维护
 
-系统 SHALL 为管理页提供与使用页一致的视觉体系，并将运行状态、工作区登记/修复/移除、内容维护（服务器路径导入、上传文件、同步目录）、索引重建和根目录管理呈现为清晰、独立的操作分区。页面 SHALL 复用既有 HTTP API，且不得改变其后端行为。
+系统 SHALL 为管理页提供与使用页一致的视觉体系，并将运行状态、内容维护（服务器路径导入、上传文件、同步目录）、索引重建和根目录管理呈现为清晰、独立的操作分区。页面 SHALL 复用既有 HTTP API，且不得改变其后端行为。
 
 #### Scenario: 导入后向文件提问
 
@@ -34,13 +35,13 @@ TBD - created by archiving change webui-editorial-redesign. Update Purpose after
 
 #### Scenario: 用户在管理页维护内容
 
-- **WHEN** 用户选择工作区并上传文件或同步目录
+- **WHEN** 用户上传文件或同步目录
 - **THEN** 页面显示可识别的操作区、选择状态和操作反馈，且原有上传与同步请求行为不变
 
-#### Scenario: 用户检查并修复工作区
+#### Scenario: 用户查看服务状态
 
-- **WHEN** 用户在管理页刷新状态并对处于异常或需要维护状态的工作区执行修复
-- **THEN** 页面显示该工作区的状态和原因，并通过既有 HTTP API 请求修复后刷新状态
+- **WHEN** 用户在管理页刷新服务状态
+- **THEN** 页面显示服务状态、组件和可用诊断
 
 #### Scenario: 用户管理根目录与索引
 
@@ -70,12 +71,60 @@ TBD - created by archiving change webui-editorial-redesign. Update Purpose after
 
 系统 SHALL 以项目本地静态资源和系统字体完成界面呈现，且不要求远程字体、CDN、前端框架或新的后端 API。
 
+系统 SHALL 在 `/webui` 下提供打包后的资源。访问 `/` 时，普通模式 SHALL 跳转到 `/webui/index.html`，个人资料模式 SHALL 跳转到 `/webui/personal.html`。
+
 #### Scenario: 离线运行打包后的 WebUI
 
 - **WHEN** 用户在无外网连接的环境中启动带有 WebUI 的程序
-- **THEN** 使用页和管理页仍可加载其样式与既有交互功能
+- **THEN** 使用页、管理页和个人资料页仍可加载其样式与既有交互功能
 
 #### Scenario: 检查 WebUI 打包资源
 
 - **WHEN** 运行 WebUI 资源契约测试
 - **THEN** Maven 从唯一源码目录 `src/main/resources/webui/` 打包文件，运行时可从 classpath 加载使用页、管理页、个人页及其样式与脚本
+
+### Requirement: 引用可在同一服务中打开
+
+检索和问答引用 SHALL 提供稳定的知识对象或文档标识及定位信息。页面 SHALL 使用这些信息在同一服务中打开引用，无需选择工作区。
+
+### Requirement: WebUI exposes consistent operation state and recovery
+
+使用页和管理页的异步操作 SHALL 明确呈现 idle、loading、success、partial/unavailable 或 error 状态。加载中的操作 SHALL 防止同一操作被重复提交；失败状态 SHALL 保留安全的错误信息并提供重试或明确的下一步；刷新或切换上下文后不得继续显示已失效的操作结果。
+
+#### Scenario: User submits a search
+
+- **WHEN** 用户提交检索、请求仍在执行
+- **THEN** 输入操作显示进行中状态并避免重复提交；请求完成后显示结果、空结果或可重试错误
+
+#### Scenario: Management operation is partially available
+
+- **WHEN** 状态或同步返回部分结果、降级状态或不可用诊断
+- **THEN** 管理页保留可用数据，明确显示状态和诊断，并提供刷新或重试路径
+
+### Requirement: WebUI makes evidence and freshness readable
+
+检索、问答和知识对象结果 SHALL 在不改变后端响应的前提下清晰展示来源、相对路径、行号（如有）、scope/virtual project、freshness、evidence 和截断/不完整提示。缺失字段 SHALL 显示为明确的不可用状态，而不是伪造成功或新鲜度。
+
+#### Scenario: User reads a search hit
+
+- **WHEN** 检索结果包含来源和证据
+- **THEN** 用户能够从结果卡片直接识别标题、摘要、来源位置、freshness 和证据状态
+
+#### Scenario: Search response is incomplete
+
+- **WHEN** 响应标记为 incomplete、truncated 或包含诊断
+- **THEN** 页面在结果区域显示不完整提示，并保留已有结果，不将其渲染为完整答案
+
+### Requirement: WebUI exposes safe virtual-project operations
+
+管理页 SHALL 提供虚拟项目列表/选择、资源引用查看、显式同步和同步状态查看入口，并复用现有 `/api/virtual-projects` 路由。第一版 UI SHALL 不默认暴露删除源文件的操作；任何可能改变源文件或移除项目数据的危险操作 SHALL 显示范围和二次确认。
+
+#### Scenario: User synchronizes a virtual project
+
+- **WHEN** 用户选择项目并请求同步
+- **THEN** 页面显示同步进行中状态，完成后刷新项目状态、freshness 和诊断
+
+#### Scenario: User views an external resource boundary
+
+- **WHEN** 项目资源位于路径策略不允许的范围
+- **THEN** 页面显示受控的拒绝诊断，不展示不必要的本地绝对路径，并保留修正配置/路径的操作提示

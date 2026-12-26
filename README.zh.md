@@ -89,7 +89,7 @@ bash scripts/package-without-jre.sh
 - API 只提供 `/api`；旧 `/api/v1`、逻辑 workspace 路由和旧 CLI 已移除。
 - WebUI 随 jar 打包，不需要独立前端部署。
 - MCP 已退役，秘书通过认证的 HTTP 契约接入。
-- HTTP 没有内建认证或 TLS，不要直接暴露到不可信网络。
+- 后端只监听环回地址。个人资料模式使用应用鉴权与同机 Caddy/Authelia，TLS 由 Caddy 终止。
 - SQLite、WAL/SHM 和 Lucene 索引应保存在主机本地文件系统。
 
 ## 秘书接入与个人资料收集
@@ -97,8 +97,6 @@ bash scripts/package-without-jre.sh
 MCP 入口已退役。秘书使用 HTTP API 1.0；参见 [接入契约](docs/handoffs/personal-secretary-knowledge-handoff.md)。个人资料模式提供上传、笔记、处理进度与受保护阅读，部署方式见 deploy/personal/。
 
 ## 文档
-
-源码仓库中的 `docs/knowledge-base-ai-memory-review.zh.md` 评估了文件问答、秘书检索和 AI 长期记忆的现状，列出了修复优先级与验收指标。
 
 - [产品介绍与答疑手册](docs/introduction-faq.zh.md)
 - [用户与部署手册](docs/user-guide.zh.md)

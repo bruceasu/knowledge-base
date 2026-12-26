@@ -74,13 +74,11 @@ If Maven reports `exactly one workspace root is required`, check which configura
 - HTTP binds to loopback. Personal mode requires application credentials plus same-host Caddy/Authelia; TLS terminates at Caddy.
 - Keep SQLite, WAL/SHM files, and Lucene indexes on a host-local filesystem.
 
-## 秘书接入与个人资料收集
+## Secretary integration and personal collections
 
-MCP 入口已退役。秘书使用 HTTP API 1.0；参见 [接入契约](docs/handoffs/personal-secretary-knowledge-handoff.md)。个人资料模式提供上传、笔记、处理进度与受保护阅读，部署方式见 deploy/personal/。
+Personal mode supports uploads, notes, processing status, and protected reading. Secretary clients use the authenticated [HTTP 1.0 contract](docs/handoffs/personal-secretary-knowledge-handoff.md). Deployment examples are in [deploy/personal](deploy/personal/).
 
 ## Documentation
-
-The source repository includes a Chinese assessment of document Q&A, secretary search, and long-term AI memory in `docs/knowledge-base-ai-memory-review.zh.md`, with proposed fixes and acceptance criteria.
 
 - [Product introduction and FAQ (Chinese)](docs/introduction-faq.zh.md)
 - [User and deployment guide (Chinese)](docs/user-guide.zh.md)
